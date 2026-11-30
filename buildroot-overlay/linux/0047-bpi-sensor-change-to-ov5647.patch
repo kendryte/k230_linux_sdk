@@ -1,0 +1,25 @@
+From de6313ec616fc1b0607ac0cb75ef2aa739aa868c Mon Sep 17 00:00:00 2001
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Date: Fri, 27 Nov 2026 15:07:57 +0800
+Subject: [PATCH] bpi sensor change to ov5647
+
+---
+ arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts b/arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts
+index 846d7fa6b..237ec79c2 100755
+--- a/arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts
++++ b/arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts
+@@ -107,7 +107,7 @@ &mipi2 {
+ 
+ &v4l2isp {
+ 	/* BPI defconfig selects imx335. Alias i2c4=&i2c4, so this is /dev/i2c-4. */
+-	dev0-sensor-name = "imx335";
++	dev0-sensor-name = "ov5647";
+ 	dev0-sensor-mode = <0>;
+ 	dev0-sensor-i2c-bus = <4>;
+ };
+-- 
+2.43.0
+
