@@ -52,6 +52,7 @@
 #include <mmc.h>
 #include <dm.h>
 #include <i2c.h>
+#include <fdt_support.h>
 //weak
 int mmc_get_env_dev(void)
 {
@@ -484,78 +485,47 @@ void wifi_gpio_rst(int gpio)
     #define CONFIG_K230_HDMI_LCD_I2C_BUS 3
 #endif
 
-#ifdef CONFIG_K230_HDMI_I2C_DEV
+#ifndef CONFIG_K230_HDMI_I2C_DEV
     #define CONFIG_K230_HDMI_I2C_DEV 0x3b
 #endif
 
-#ifdef CONFIG_K230_LCD_I2C_DEV
+#ifndef CONFIG_K230_LCD_I2C_DEV
     #define CONFIG_K230_LCD_I2C_DEV 0x38
 #endif
 
-static int k230_set_dtb_env(const char *varname, const char *file)
+/*
+ * Which display is attached: LCD (st7701 panel + ft5x06 touch at 0x38) or
+ * HDMI (lt9611 bridge at 0x3b), both on the same i2c bus.  The env var
+ * "display=lcd|hdmi" overrides probing.  Falls back to LCD.
+ */
+enum k230_display k230_detect_display(void)
 {
-    char cmd[128]={0};
-    char *dtb_name= (char *)CONFIG_CIPHER_ADDR;
-
-    memset(dtb_name, 0 , 512);
-     // 判断存在force.dtb;envsiet; ext4size mmc 0:1 k.dtb;
-    sprintf(cmd, "ext4load mmc ${mmc_boot_dev_num}:1 0x%lx %s", (ulong)dtb_name, file); //:1
-    printf("%s\n",cmd);
-    if(0 != run_command(cmd, 0)){
-        printf("cmd %s error\n",cmd);
-        return -1;
-    }
-    dtb_name[strcspn(dtb_name, "\r\n")] = '\0';
-
-    if(strcmp(env_get("dtb"), dtb_name) != 0){
-        if(env_set("dtb", dtb_name) || env_save()){ //如果一样，则退出，否则修改环境变量，并保存环境变量；
-            printf("dtb env set error\n");
-            return 1;
-        }
-    }
-    return 0;
-}
-
-
-static int do_k230_set_dtb(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
-{
-    int ret = 0;
-    char cmd[128]={0};
     struct udevice *bus, *chip;
+    const char *force = env_get("display");
 
-    // 判断存在force.dtb;envsiet; ext4size mmc 0:1 k.dtb;
-    sprintf(cmd, "ext4size mmc ${mmc_boot_dev_num}:1 force_dtb"); //:1
-    //printf("%s\n",cmd);
-    if( (0 == run_command(cmd, 0))  &&
-        (0 < env_get_ulong("filesize", 16, 0)) ){
-        ret = k230_set_dtb_env("dtb","force_dtb");
-        if (ret)
-            ret = k230_set_dtb_env("dtb","force_dtb");
-        return ret;
+    if (force && !strcmp(force, "hdmi"))
+        return K230_DISPLAY_HDMI;
+    if (force && !strcmp(force, "lcd"))
+        return K230_DISPLAY_LCD;
+
+    if (uclass_get_device_by_seq(UCLASS_I2C, CONFIG_K230_HDMI_LCD_I2C_BUS, &bus) == 0) {
+        if (dm_i2c_probe(bus, CONFIG_K230_LCD_I2C_DEV, 0, &chip) == 0)
+            return K230_DISPLAY_LCD;
+        if (dm_i2c_probe(bus, CONFIG_K230_HDMI_I2C_DEV, 0, &chip) == 0)
+            return K230_DISPLAY_HDMI;
     }
-
-	ret = uclass_get_device_by_seq(UCLASS_I2C, CONFIG_K230_HDMI_LCD_I2C_BUS, &bus);
-	if (ret ==0 ) {
-        if(0 == dm_i2c_probe(bus, CONFIG_K230_LCD_I2C_DEV, 0, &chip)){ //探测到lcd
-            if (!k230_set_dtb_env("dtb", "lcd_dtb"))
-                return 0;
-        }
-        if(0 == dm_i2c_probe(bus, CONFIG_K230_HDMI_I2C_DEV, 0, &chip)){ //探测到hdmi；
-            if (!k230_set_dtb_env("dtb", "hdmi_dtb"))
-                return 0;
-        }
-	}
-    //探测失败默认lcd;
-    ret = k230_set_dtb_env("dtb", "lcd_dtb"); //默认lcd
-    if (ret)
-        ret = k230_set_dtb_env("dtb", "lcd_dtb");
-    return ret;
+    return K230_DISPLAY_LCD;
 }
-U_BOOT_CMD(
-	k230_set_dtb, CONFIG_SYS_MAXARGS, 0, do_k230_set_dtb,
-	"set dtb by display",
-	"set dtb by display"
-);
+
+/*
+ * post-image.sh writes /k.dtb on the boot partition as a symlink to
+ * the single dtb this board ships (see BR2_LINUX_KERNEL_INTREE_DTS_NAME),
+ * so the boot script just "ext4load .../k.dtb" directly - no env var
+ * indirection, no k230_set_dtb command needed any more. Display
+ * switching, where applicable, happens later via ft_board_setup()'s FDT
+ * patching (k230_fdt_fixup_display()), not by picking between separate
+ * lcd/hdmi dtb files.
+ */
 
 static int do_2_burn_mode(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 {
@@ -571,6 +541,84 @@ U_BOOT_CMD(
 #endif
 
 #if defined(CONFIG_OF_LIBFDT) && defined(CONFIG_OF_BOARD_SETUP)
+#ifndef CONFIG_SPL_BUILD
+static int k230_fdt_graph_endpoint(void *blob, int node, const char *port)
+{
+    node = fdt_subnode_offset(blob, node, "ports");
+    if (node < 0)
+        return node;
+    node = fdt_subnode_offset(blob, node, port);
+    if (node < 0)
+        return node;
+    return fdt_subnode_offset(blob, node, "endpoint");
+}
+
+static void k230_fdt_del_compatible(void *blob, const char *compat)
+{
+    int node = fdt_node_offset_by_compatible(blob, -1, compat);
+
+    if (node >= 0)
+        fdt_del_node(blob, node);
+}
+
+/*
+ * One kernel dtb describes both displays.  It is wired for the LCD:
+ * dsi port@1 -> st7701 panel, ft5x06 touch enabled, lt9611 and the
+ * hdmi-connector present but disabled.  Strip whichever side is not
+ * attached so the kernel sees exactly one consumer on dsi port@1 and
+ * only one driver claims the shared reset/irq gpios.
+ *
+ * Boards whose dtb lacks either the panel or the lt9611 are left alone.
+ */
+static int k230_fdt_fixup_display(void *blob)
+{
+    int dsi_ep, lt_ep, node;
+    u32 dsi_ph, lt_ph;
+
+    if (fdt_node_offset_by_compatible(blob, -1, "canaan,universal") < 0 ||
+        fdt_node_offset_by_compatible(blob, -1, "lontium,lt9611") < 0)
+        return 0;
+
+    if (k230_detect_display() == K230_DISPLAY_LCD) {
+        printf("display: lcd\n");
+        k230_fdt_del_compatible(blob, "lontium,lt9611");
+        k230_fdt_del_compatible(blob, "hdmi-connector");
+        return 0;
+    }
+
+    printf("display: hdmi\n");
+
+    /* Link dsi port@1 <-> lt9611 port@1 (replaces the st7701 link). */
+    node = fdt_node_offset_by_compatible(blob, -1, "lontium,lt9611");
+    lt_ep = k230_fdt_graph_endpoint(blob, node, "port@1");
+    if (lt_ep < 0 || !(lt_ph = fdt_create_phandle(blob, lt_ep)))
+        goto err;
+
+    node = fdt_node_offset_by_compatible(blob, -1, "canaan,k230-mipi-dsi");
+    dsi_ep = k230_fdt_graph_endpoint(blob, node, "port@1");
+    if (dsi_ep < 0 || !(dsi_ph = fdt_create_phandle(blob, dsi_ep)))
+        goto err;
+    if (fdt_setprop_u32(blob, dsi_ep, "remote-endpoint", lt_ph))
+        goto err;
+
+    /* setprop may move nodes; look the lt9611 endpoint up again */
+    node = fdt_node_offset_by_compatible(blob, -1, "lontium,lt9611");
+    lt_ep = k230_fdt_graph_endpoint(blob, node, "port@1");
+    if (lt_ep < 0 || fdt_setprop_u32(blob, lt_ep, "remote-endpoint", dsi_ph))
+        goto err;
+
+    fdt_status_okay(blob, fdt_node_offset_by_compatible(blob, -1, "lontium,lt9611"));
+    fdt_status_okay(blob, fdt_node_offset_by_compatible(blob, -1, "hdmi-connector"));
+
+    k230_fdt_del_compatible(blob, "canaan,universal");
+    k230_fdt_del_compatible(blob, "edt,edt-ft5306");
+    return 0;
+err:
+    printf("display: hdmi fdt fixup failed\n");
+    return -1;
+}
+#endif
+
 __weak int ft_board_setup(void *blob, struct bd_info *bd)
 {
     phys_addr_t base;
@@ -584,6 +632,9 @@ __weak int ft_board_setup(void *blob, struct bd_info *bd)
 	size = env_get_bootm_size();
 
 	fdt_fixup_memory(blob, (u64)base, (u64)size);
+#ifndef CONFIG_SPL_BUILD
+    k230_fdt_fixup_display(blob);
+#endif
     return 0;
 }
 

@@ -1,0 +1,424 @@
+From 5ef25fc4681dbeb8bf4868b309dac65a5040ecd4 Mon Sep 17 00:00:00 2001
+From: a <a@a>
+Date: Mon, 30 Nov 2026 17:41:17 +0800
+Subject: [PATCH] riscv: dts: k230-canmv-01studio: one dtb for LCD and HDMI
+
+Fold k230-canmv-01studio-lcd.dts into k230-canmv-01studio.dts. The dtb
+is wired for the st7701 LCD + ft5x06 touch; the lt9611 bridge and the
+hdmi-connector are present but disabled. U-Boot's ft_board_setup()
+probes i2c3 and either deletes the HDMI nodes, or links dsi port@1 to
+the lt9611, enables it and deletes the panel and touch nodes (both
+sides share gpio22/gpio23).
+
+k230-canmv-01studio-lcd.dts is removed; nothing references it any
+more (BR2_LINUX_KERNEL_INTREE_DTS_NAME lists only the merged dtb).
+---
+ .../dts/canaan/k230-canmv-01studio-lcd.dts    | 287 ------------------
+ .../boot/dts/canaan/k230-canmv-01studio.dts   |  44 ++-
+ 2 files changed, 29 insertions(+), 302 deletions(-)
+ delete mode 100755 arch/riscv/boot/dts/canaan/k230-canmv-01studio-lcd.dts
+
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-01studio-lcd.dts b/arch/riscv/boot/dts/canaan/k230-canmv-01studio-lcd.dts
+deleted file mode 100755
+index 8a6e72d..0000000
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-01studio-lcd.dts
++++ /dev/null
+@@ -1,287 +0,0 @@
+-// SPDX-License-Identifier: GPL-2.0 OR MIT
+-/*
+- * Copyright (C) 2024 Yangyu Chen <cyy@cyyself.name>
+- */
+-
+-#include "k230.dtsi"
+-#include "display-st7701-480x800.dtsi"
+-#include <dt-bindings/input/input.h>
+-
+-/
+-{
+-	model = "Canaan CanMV-K230";
+-	compatible = "canaan,canmv-k230", "canaan,kendryte-k230","k230_canmv_01studio";
+-
+-	aliases {
+-		serial3 = &uart3;
+-		i2c0 = &i2c0;
+-		i2c1 = &i2c1;
+-		i2c3 = &i2c3;
+-		i2c4 = &i2c4;
+-		mmc0 = &mmc_sd0;
+-		mmc1 = &mmc_sd1;
+-		spi0 = &spi0;
+-	};
+-
+-	chosen {
+-		stdout-path = "serial0:115200n8";
+-	};
+-
+-	ddr: memory@0 {
+-		device_type = "memory";
+-		reg = <0x0 0x0 0x0 0x40000000>;
+-	};
+-
+-	sound {
+-		status                      = "okay";
+-		compatible                  = "canaan,k230-audio-inno";
+-		canaan,model                = "K230_I2S_INNO";
+-		canaan,k230-i2s-controller  = <&i2s>;
+-		canaan,k230-audio-codec     = <&inno_codec>;
+-	};
+-
+-	// User button (GPIO21)
+-	btn {
+-		compatible = "gpio-keys";
+-		pinctrl-names = "default";
+-		pinctrl-0 = <&gpio21_pins>;
+-		status = "disabled";
+-
+-		btn0: btn0 {
+-			label = "btn";
+-			linux,code = <KEY_VOLUMEUP>;
+-			gpios = <&gpio0_ports 21 GPIO_ACTIVE_LOW>;
+-		};
+-	};
+-
+-	// User LED (GPIO52)
+-	led {
+-		compatible = "gpio-leds";
+-		pinctrl-names = "default";
+-		pinctrl-0 = <&gpio52_pins>;
+-		status = "disabled";
+-
+-		led0: led0 {
+-			label = "led";
+-			gpios = <&gpio1_ports 20 GPIO_ACTIVE_HIGH>;
+-		};
+-	};
+-};
+-
+-&uart0 {
+-	status = "okay";
+-};
+-&uart1 {
+-	status = "okay";
+-};
+-&uart3 {
+-	status = "okay";
+-};
+-&mmc_sd0{
+-	status = "okay";
+-	no-1-8-v;
+-	cap-sd-highspeed;
+-	rx_delay_line = <0x0d>;
+-	tx_delay_line = <0xb0>;
+-	clocks = <&sd0_cclk_gate>,<&sd0_cclk_gate>;
+-	clock-names = "core", "bus";
+-};
+-&mmc_sd1{
+-	status = "okay";
+-	no-1-8-v;
+-	cap-sd-highspeed;
+-	mshc_ctrl_r = <0x00>;
+-};
+-&usb0 {
+-	status = "okay";
+-};
+-&usb1 {
+-	dr_mode = "host";
+-	status = "okay";
+-};
+-
+-
+-&i2c4
+-{
+-	status = "okay";
+-	pinctrl-names = "default";
+-	pinctrl-0 = <&i2c4_pins>;
+-};
+-
+-
+-
+-&vo {
+-	vth_line = <10>;
+-};
+-&i2c0 {
+-	status = "okay";
+-};
+-
+-&i2c1 {
+-	status = "okay";
+-};
+-
+-/* CSI2 default single-cam; CSI0/CSI1 prewritten disabled.
+- *   slot0 / mipi.0 = physical CSI2 (ON)
+- *   slot1 / mipi.1 = physical CSI0 (disabled; set status="okay" to enable)
+- *   slot2 / mipi.2 = physical CSI1 (disabled; set status="okay" to enable)
+- * Sensor count = continuous (devN-sensor-name AND mipi.N okay).
+- * Enable corresponding &i2cX when enabling a slot.
+- */
+-&mipi0 {
+-	/* CSI2 -> logical slot0 */
+-	id = <2>;
+-	reg = <0x0 0x9000a800 0x0 0x800>;
+-	interrupts = <121 IRQ_TYPE_LEVEL_HIGH>;
+-	resets = <&sysctl_reset K230_RESET_CSI2_REG_OFFSET K230_RESET_CSI2_TYPE
+-			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
+-		 <&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
+-			  K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio1_ports 30 GPIO_ACTIVE_HIGH>; /* IO62, RTOS CSI2 reset */
+-	pinctrl-names = "default";
+-	pinctrl-0 = <&cam2_mclk_pins &cam2_rst_pins>;
+-	status = "okay";
+-};
+-
+-&mipi1 {
+-	/* CSI0 -> logical slot1; disabled by default */
+-	id = <0>;
+-	reg = <0x0 0x90009800 0x0 0x800>;
+-	interrupts = <115 IRQ_TYPE_LEVEL_HIGH>;
+-	resets = <&sysctl_reset K230_RESET_CSI0_REG_OFFSET K230_RESET_CSI0_TYPE
+-			  K230_RESET_CSI0_DONE_BIT K230_RESET_CSI0_ASSERT_BIT>,
+-		 <&sysctl_reset K230_RESET_M0_REG_OFFSET K230_RESET_M0_TYPE
+-			  K230_RESET_M0_DONE_BIT K230_RESET_M0_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 10 GPIO_ACTIVE_HIGH>; /* IO10, RTOS CSI0 reset */
+-	status = "disabled";
+-};
+-
+-&mipi2 {
+-	/* CSI1 -> logical slot2; disabled by default */
+-	id = <1>;
+-	reg = <0x0 0x9000a000 0x0 0x800>;
+-	interrupts = <118 IRQ_TYPE_LEVEL_HIGH>;
+-	resets = <&sysctl_reset K230_RESET_CSI1_REG_OFFSET K230_RESET_CSI1_TYPE
+-			  K230_RESET_CSI1_DONE_BIT K230_RESET_CSI1_ASSERT_BIT>,
+-		 <&sysctl_reset K230_RESET_M1_REG_OFFSET K230_RESET_M1_TYPE
+-			  K230_RESET_M1_DONE_BIT K230_RESET_M1_ASSERT_BIT>;
+-	reset-gpios = <&gpio1_ports 12 GPIO_ACTIVE_HIGH>;
+-	status = "disabled";
+-};
+-
+-&v4l2isp {
+-	/*
+-	 * Pre-write three sensors; only enabled mipi.N slots count.
+-	 * With mipi1/mipi2 disabled: 1 cam / 3 video nodes.
+-	 */
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <4>; /* CSI2 */
+-	dev0-sensor-mclk-id = <2>; /* MCLK3 / GPIO63 */
+-	dev0-sensor-use-chip-clk = <1>;
+-	dev1-sensor-name = "gc2093";
+-	dev1-sensor-mode = <0>;
+-	dev1-sensor-i2c-bus = <0>; /* CSI0 */
+-	dev2-sensor-name = "gc2093";
+-	dev2-sensor-mode = <0>;
+-	dev2-sensor-i2c-bus = <1>; /* CSI1 */
+-};
+-
+-&i2c3
+-{
+-	status = "okay";
+-
+-	touchscreen@38
+-	{
+-		compatible = "edt,edt-ft5306";
+-		reg = <0x38>;
+-		reset-gpios = <&gpio0_ports 22 GPIO_ACTIVE_LOW>;
+-		interrupt-parent = <&gpio0_ports>;
+-		interrupts = <23 IRQ_TYPE_EDGE_FALLING>;
+-		touchscreen-size-x = <480>;
+-		touchscreen-size-y = <800>;
+-	};
+-};
+-
+-&lcd
+-{
+-	// dsi_reset-gpios = <&gpio0_ports 24 GPIO_ACTIVE_HIGH>;
+-	// backlight_gpio-gpios = <&gpio0_ports 25 GPIO_ACTIVE_HIGH>;
+-};
+-
+-&iomux {
+-	pwm2_pins: pwm2_pins {
+-        pins = K230_IO46; //io46
+-        function = K230_IO46_PWM2;  // alt2
+-    };
+-	pwm3_pins: pwm3_pins {
+-		pins = K230_IO47; //io47
+-		function = K230_IO47_PWM3;
+-	};
+-	gpio21_pins: gpio21_pins {
+-		pins = K230_IO21;
+-		function = "alt0";
+-	};
+-	gpio52_pins: gpio52_pins {
+-		pins = K230_IO52;
+-		function = "alt0";
+-	};
+-	cam2_mclk_pins: cam2_mclk_pins {
+-		pins = K230_IO63;
+-		function = K230_IO63_M_CLK3;
+-	};
+-	cam2_rst_pins: cam2_rst_pins {
+-		pins = K230_IO62;
+-		function = K230_IO62_GPIO62;
+-	};
+-	i2c4_pins: i2c4_pins {
+-		pins = K230_IO7, K230_IO8;
+-		function = "alt2";
+-		bias-pull-up;
+-	};
+-	ospi_pins: ospi_pins {
+-		pin_clk_mo_mi{
+-			pins = K230_IO15,K230_IO16,K230_IO17;
+-        	function = "alt1";
+-		};
+-		pin_cs{
+-			pins = K230_IO14;
+-        	function = "alt1";
+-			bias-pull-up;
+-		};
+-    };
+-	i2c2_pins: i2c2_pins {
+-        pins = K230_IO11,K230_IO12;
+-        function = "alt3";
+-		bias-pull-up;
+-    };
+-};
+-&pwm0_2{
+-	status = "okay";
+-	pinctrl-names = "default";
+-    pinctrl-0 = <&pwm2_pins>;
+-};
+-&pwm3_5{
+-	status = "okay";
+-	pinctrl-names = "default";
+-	pinctrl-0 = <&pwm3_pins>;
+-};
+-&spi0
+-{
+-	status = "okay";
+-	pinctrl-names = "default";
+-    pinctrl-0 = <&ospi_pins>;
+-
+-	spidev0: spidev@0 {
+-		compatible = "rohm,dh2228fv";
+-		reg = <0>;
+-		spi-max-frequency = <4000000>;
+-		status = "okay";
+-    };
+-};
+-
+-&i2c2{
+-	status = "okay";
+-	pinctrl-names = "default";
+-    pinctrl-0 = <&i2c2_pins>;
+-};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-01studio.dts b/arch/riscv/boot/dts/canaan/k230-canmv-01studio.dts
+index a6455e9..3ab0d48 100755
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-01studio.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-01studio.dts
+@@ -3,7 +3,16 @@
+  * Copyright (C) 2024 Yangyu Chen <cyy@cyyself.name>
+  */
+ 
++/*
++ * One dtb for both display options.  It is wired for the LCD (st7701 panel
++ * + ft5x06 touch on i2c3); the lt9611 HDMI bridge and connector are present
++ * but disabled.  U-Boot's ft_board_setup() probes i2c3 at boot and, when
++ * HDMI is attached, re-points dsi port@1 at the lt9611, enables it and
++ * deletes the panel/touch nodes (they share gpio22/23).  Otherwise it
++ * deletes the HDMI nodes.  See board/canaan/common/k230_board_common.c.
++ */
+ #include "k230.dtsi"
++#include "display-st7701-480x800.dtsi"
+ #include <dt-bindings/input/input.h>
+ 
+ / {
+@@ -69,6 +78,9 @@
+ &uart0 {
+ 	status = "okay";
+ };
++&uart1 {
++	status = "okay";
++};
+ &uart3 {
+ 	status = "okay";
+ };
+@@ -106,19 +118,33 @@
+ &i2c3 {
+ 	status = "okay";
+ 
++	/* LCD touch; deleted by U-Boot when HDMI is detected */
++	touchscreen@38 {
++		compatible = "edt,edt-ft5306";
++		reg = <0x38>;
++		reset-gpios = <&gpio0_ports 22 GPIO_ACTIVE_LOW>;
++		interrupt-parent = <&gpio0_ports>;
++		interrupts = <23 IRQ_TYPE_EDGE_FALLING>;
++		touchscreen-size-x = <480>;
++		touchscreen-size-y = <800>;
++	};
++
++	/* HDMI bridge; enabled by U-Boot when HDMI is detected */
+ 	lt9611: hdmi-bridge@3b {
+ 		compatible = "lontium,lt9611";
+ 		reg = <0x3b>;
+ 		reset-gpios = <&gpio0_ports 22 GPIO_ACTIVE_HIGH>;
+ 		interrupt-parent = <&gpio0_ports>;
+ 		interrupts = <23 IRQ_TYPE_EDGE_FALLING>;
++		status = "disabled";
++
+ 		ports {
+ 			#address-cells  = <1>;
+ 			#size-cells     = <0>;
+ 			port@1 {
+ 				reg = <1>;
++				/* linked to dsi port@1 by U-Boot when HDMI is detected */
+ 				lt9611_in: endpoint {
+-					remote-endpoint = <&dsi_out_lt9611>;
+ 				};
+ 			};
+ 
+@@ -138,22 +164,12 @@
+ 	pinctrl-0 = <&i2c4_pins>;
+ };
+ 
+-&dsi {
+-	ports {
+-		port@1 {
+-			reg = <1>;
+-			dsi_out_lt9611: endpoint {
+-				remote-endpoint = <&lt9611_in>;
+-			};
+-		};
+-	};
+-};
+-
+ / {
+ 	hdmi: connector {
+ 		compatible = "hdmi-connector";
+ 		label = "hdmi";
+ 		type = "a";
++		status = "disabled";
+ 
+ 		port {
+ 			hdmi_connector_in: endpoint {
+@@ -163,9 +179,6 @@
+ 	};
+ };
+ 
+-&vo {
+-	vth_line = <10>;
+-};
+ &mipi0
+ {
+ 	// set to csi2
+@@ -266,6 +279,7 @@
+ 	i2c2_pins: i2c2_pins {
+ 		pins = K230_IO11,K230_IO12;
+ 		function = "alt3";
++		bias-pull-up;
+ 	};
+ };
+ &pwm0_2{
+-- 
+2.43.0
+

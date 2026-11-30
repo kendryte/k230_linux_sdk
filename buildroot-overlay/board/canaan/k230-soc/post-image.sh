@@ -241,18 +241,14 @@ gen_boot_ext4_copy_dtb()
 	rm -rf *.dtb
 	cp ../*.dtb .;
 
-	# BR2_LINUX_KERNEL_INTREE_DTS_NAME="canaan/k230-canmv-01studio-lcd  canaan/k230-canmv-01studio"
-	local dtb_num="$(grep BR2_LINUX_KERNEL_INTREE_DTS_NAME ${BR2_CONFIG} | tr -d '"' | grep -oP 'canaan/\S+' | wc -l)"
-
-	if [ $dtb_num -ge 2 ];then
-		local lcd_dtb="$(grep BR2_LINUX_KERNEL_INTREE_DTS_NAME ${BR2_CONFIG} | tr ' ' '\n' | grep 'canaan/.*lcd' | head -1 | cut -d/ -f2 | tr -d '"').dtb"
-		local hdmi_dtb="$(grep BR2_LINUX_KERNEL_INTREE_DTS_NAME ${BR2_CONFIG} | tr ' ' '\n' | grep 'canaan/' | grep -v 'lcd' | head -1 | cut -d/ -f2 | tr -d '"').dtb"
-		echo "${lcd_dtb}" > lcd_dtb
-		echo "${hdmi_dtb}" > hdmi_dtb
-    else
-		local first_dtb="$(grep BR2_LINUX_KERNEL_INTREE_DTS_NAME ${BR2_CONFIG} | cut -d / -f2 | tr -d '"' |  cut -d ' ' -f1).dtb"
-		echo  "${first_dtb}" >  force_dtb;
-	fi
+	# Every board now ships exactly one dtb (BR2_LINUX_KERNEL_INTREE_DTS_NAME
+	# lists a single name); U-Boot's ft_board_setup() patches the display
+	# nodes in it at boot instead of picking between a separate lcd/hdmi
+	# dtb pair. k.dtb is a symlink to it, so U-Boot can just
+	# "ext4load .../k.dtb" directly instead of reading a name out of a
+	# file and loading that by a second, separate path.
+	local first_dtb="$(grep BR2_LINUX_KERNEL_INTREE_DTS_NAME ${BR2_CONFIG} | cut -d / -f2 | tr -d '"' |  cut -d ' ' -f1).dtb"
+	ln -sf  "${first_dtb}"  k.dtb;
 
 	cd  -;
 }

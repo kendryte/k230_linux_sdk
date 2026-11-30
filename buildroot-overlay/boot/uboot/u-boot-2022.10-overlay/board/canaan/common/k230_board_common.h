@@ -127,4 +127,10 @@ int k230_gpio(char opt, int pin, char *value);
 void wifi_sdio0_rst(void);
 void wifi_gpio_rst(int gpio);
 void enter_to_usb_burn_mode(void);
+
+enum k230_display {
+    K230_DISPLAY_LCD,
+    K230_DISPLAY_HDMI,
+};
+enum k230_display k230_detect_display(void);
 #endif
