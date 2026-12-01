@@ -1,0 +1,244 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Date: Tue, 01 Dec 2026 12:00:00 +0800
+Subject: [PATCH] add lushanpi lite board
+---
+ .../dts/canaan/k230d-canmv-lushanpi-lite.dts | 227 ++++++++++++++++++
+ 1 file changed, 227 insertions(+)
+ create mode 100644 arch/riscv/boot/dts/canaan/k230d-canmv-lushanpi-lite.dts
+
+diff --git a/arch/riscv/boot/dts/canaan/k230d-canmv-lushanpi-lite.dts b/arch/riscv/boot/dts/canaan/k230d-canmv-lushanpi-lite.dts
+new file mode 100644
+index 000000000..ba1bfe9b0
+--- /dev/null
++++ b/arch/riscv/boot/dts/canaan/k230d-canmv-lushanpi-lite.dts
+@@ -0,0 +1,227 @@
++// SPDX-License-Identifier: GPL-2.0 OR MIT
++/*
++ * Copyright (C) 2026 Lushanpi Lite K230D Board
++ *
++ * LCKFB Lushanpi Lite K230D CanMV board - schematic:
++ * k230d_SCH_主板原理图.
++ *
++ * Hardware:
++ *   - K230D SoC with 128MB LPDDR4
++ *   - Camera0: CSI0 FPC connector, reset GPIO62, sensor i2c0
++ *   - Camera1: CSI1 FPC connector, reset GPIO63, sensor i2c1
++ *   - Camera2: CSI2 FPC connector (default/primary), reset GPIO13 (CAM2_RST),
++ *     sensor i2c4
++ *   - Display: single DSI FPC wired for either the st7701 LCD panel + ft5306
++ *     touch (i2c3, reset/int shared on GPIO24/GPIO23) or an lt9611 HDMI
++ *     bridge (i2c3, reset/int also GPIO24/GPIO23). U-Boot's
++ *     ft_board_setup() probes i2c3 at boot and switches between them, same
++ *     as k230-canmv-lckfb.
++ *   - WiFi: SDIO module on mmc_sd0 (non-removable)
++ *   - SD card: mmc_sd1
++ *   - USB: Type-C USB OTG (usb0)
++ *   - UART: UART0 (debug console)
++ */
++
++#include "k230.dtsi"
++#include "display-st7701-480x800.dtsi"
++
++/ {
++	model = "K230D CanMV Lushanpi Lite";
++	compatible = "canaan,canmv-k230d-lushanpi-lite", "canaan,canmv-k230d", "canaan,kendryte-k230";
++
++	aliases {
++		serial0 = &uart0;
++		mmc0 = &mmc_sd0;
++		mmc1 = &mmc_sd1;
++		i2c0 = &i2c0;
++		i2c1 = &i2c1;
++		i2c3 = &i2c3;
++		i2c4 = &i2c4;
++	};
++
++	chosen {
++		stdout-path = "serial0:115200n8";
++		bootargs = "root=/dev/mmcblk1p2 loglevel=8 rw rootdelay=4 \
++						rootfstype=ext4 console=ttyS0,115200  earlycon=sbi";
++	};
++
++	ddr: memory@0 {
++		device_type = "memory";
++		reg = <0x0 0x0 0x0 0x8000000>;
++	};
++
++	sound {
++		status                      = "okay";
++		compatible                  = "canaan,k230-audio-inno";
++		canaan,model                = "K230_I2S_INNO";
++		canaan,k230-i2s-controller  = <&i2s>;
++		canaan,k230-audio-codec     = <&inno_codec>;
++	};
++};
++
++&uart0 {
++	status = "okay";
++};
++
++/* mmc_sd0 - WiFi module on SDIO0 */
++&mmc_sd0 {
++	status = "okay";
++	no-1-8-v;
++	cap-sd-highspeed;
++	mshc_ctrl_r = <0x00>;
++	non-removable;
++};
++
++/* mmc_sd1 - SD card on SDIO1 */
++&mmc_sd1 {
++	status = "okay";
++	no-1-8-v;
++	cap-sd-highspeed;
++	mshc_ctrl_r = <0x00>;
++};
++
++&usb0 {
++	status = "okay";
++	dr_mode = "otg";
++};
++
++/* I2C0 - Camera0 (CSI0 connector) */
++&i2c0 {
++	status = "okay";
++};
++
++/* I2C1 - Camera1 (CSI1 connector) */
++&i2c1 {
++	status = "okay";
++};
++
++/* I2C4 - Camera2 (CSI2 connector, default/primary camera) */
++&i2c4 {
++	status = "okay";
++};
++
++/* I2C3 - LCD touch / HDMI bridge (shared DSI connector) */
++&i2c3 {
++	status = "okay";
++
++	/* LCD touch; deleted by U-Boot when HDMI is detected */
++	touchscreen@38 {
++		compatible = "edt,edt-ft5306";
++		reg = <0x38>;
++		reset-gpios = <&gpio0_ports 24 GPIO_ACTIVE_LOW>;
++		interrupt-parent = <&gpio0_ports>;
++		interrupts = <23 IRQ_TYPE_EDGE_FALLING>;
++		touchscreen-size-x = <480>;
++		touchscreen-size-y = <800>;
++	};
++
++	/* HDMI bridge; enabled by U-Boot when HDMI is detected */
++	lt9611: hdmi-bridge@3b {
++		compatible = "lontium,lt9611";
++		reg = <0x3b>;
++		reset-gpios = <&gpio0_ports 24 GPIO_ACTIVE_HIGH>;
++		interrupt-parent = <&gpio0_ports>;
++		interrupts = <23 IRQ_TYPE_EDGE_FALLING>;
++		status = "disabled";
++
++		ports {
++			#address-cells  = <1>;
++			#size-cells     = <0>;
++			port@1 {
++				reg = <1>;
++				/* linked to dsi port@1 by U-Boot when HDMI is detected */
++				lt9611_in: endpoint {
++				};
++			};
++
++			port@2 {
++				reg = <2>;
++				lt9611_out: endpoint {
++					remote-endpoint = <&hdmi_connector_in>;
++				};
++			};
++		};
++	};
++};
++
++/ {
++	hdmi: connector {
++		compatible = "hdmi-connector";
++		label = "hdmi";
++		type = "a";
++		status = "disabled";
++
++		port {
++			hdmi_connector_in: endpoint {
++				remote-endpoint = <&lt9611_out>;
++			};
++		};
++	};
++};
++
++&lcd {
++	dsi_reset-gpios = <&gpio0_ports 22 GPIO_ACTIVE_HIGH>;
++	backlight_gpio-gpios = <&gpio0_ports 25 GPIO_ACTIVE_HIGH>;
++};
++
++/*
++ * Three CSI FPC connectors share the v4l2isp pipeline.
++ *   mipi0 -> physical CSI2 (ON by default, CAM2_RST = GPIO13, sensor i2c4)
++ *   mipi1 -> physical CSI0 (disabled; set status = "okay" to enable)
++ *   mipi2 -> physical CSI1 (disabled; set status = "okay" to enable)
++ * Enable the corresponding &i2cX above when enabling a slot.
++ */
++&mipi0 {
++	/* CSI2 -> logical slot0 */
++	id = <2>;
++	reg = <0x0 0x9000a800 0x0 0x800>;
++	interrupts = <121 IRQ_TYPE_LEVEL_HIGH>;
++	resets = <&sysctl_reset K230_RESET_CSI2_REG_OFFSET K230_RESET_CSI2_TYPE
++			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
++		 <&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
++			  K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
++	reset-gpios = <&gpio0_ports 13 GPIO_ACTIVE_HIGH>;
++	status = "okay";
++};
++
++&mipi1 {
++	/* CSI0 -> logical slot1; disabled by default */
++	id = <0>;
++	reg = <0x0 0x90009800 0x0 0x800>;
++	interrupts = <115 IRQ_TYPE_LEVEL_HIGH>;
++	resets = <&sysctl_reset K230_RESET_CSI0_REG_OFFSET K230_RESET_CSI0_TYPE
++			  K230_RESET_CSI0_DONE_BIT K230_RESET_CSI0_ASSERT_BIT>,
++		 <&sysctl_reset K230_RESET_M0_REG_OFFSET K230_RESET_M0_TYPE
++			  K230_RESET_M0_DONE_BIT K230_RESET_M0_ASSERT_BIT>;
++	reset-gpios = <&gpio0_ports 62 GPIO_ACTIVE_HIGH>;
++	status = "disabled";
++};
++
++&mipi2 {
++	/* CSI1 -> logical slot2; disabled by default */
++	id = <1>;
++	reg = <0x0 0x9000a000 0x0 0x800>;
++	interrupts = <118 IRQ_TYPE_LEVEL_HIGH>;
++	resets = <&sysctl_reset K230_RESET_CSI1_REG_OFFSET K230_RESET_CSI1_TYPE
++			  K230_RESET_CSI1_DONE_BIT K230_RESET_CSI1_ASSERT_BIT>,
++		 <&sysctl_reset K230_RESET_M1_REG_OFFSET K230_RESET_M1_TYPE
++			  K230_RESET_M1_DONE_BIT K230_RESET_M1_ASSERT_BIT>;
++	reset-gpios = <&gpio0_ports 63 GPIO_ACTIVE_HIGH>;
++	status = "disabled";
++};
++
++&v4l2isp {
++	/*
++	 * Pre-write all three sensors; only enabled mipi.N slots count.
++	 * With mipi1/mipi2 disabled: 1 cam / 3 video nodes.
++	 */
++	dev0-sensor-name = "gc2093";
++	dev0-sensor-mode = <0>;
++	dev0-sensor-i2c-bus = <4>; /* CSI2 */
++	dev1-sensor-name = "gc2093";
++	dev1-sensor-mode = <0>;
++	dev1-sensor-i2c-bus = <0>; /* CSI0 */
++	dev2-sensor-name = "gc2093";
++	dev2-sensor-mode = <0>;
++	dev2-sensor-i2c-bus = <1>; /* CSI1 */
++};
+-- 
+2.43.0

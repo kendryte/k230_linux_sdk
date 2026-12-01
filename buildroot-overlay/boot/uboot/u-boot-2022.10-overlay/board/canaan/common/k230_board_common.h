@@ -133,4 +133,5 @@ enum k230_display {
     K230_DISPLAY_HDMI,
 };
 enum k230_display k230_detect_display(void);
+int k230_fdt_fixup_display(void *blob);
 #endif

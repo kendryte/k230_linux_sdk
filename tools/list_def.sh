@@ -22,6 +22,7 @@ declare -A board_note=(
 	[k230_canmv_01studio_emmc_defconfig]="01studio emmc board"
 	[k230d_canmv_junroc_ai_cam_defconfig]="junroc ai cam,隽鹏"
     [k230_canmv_mrt_defconfig]="韩端"
+    [k230d_canmv_lushanpi_lite_defconfig]="lushanpi lite k230d board,嘉立创"
 )
 
 get_val() {

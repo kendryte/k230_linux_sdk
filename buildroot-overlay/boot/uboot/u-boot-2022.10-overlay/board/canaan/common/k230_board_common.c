@@ -570,7 +570,7 @@ static void k230_fdt_del_compatible(void *blob, const char *compat)
  *
  * Boards whose dtb lacks either the panel or the lt9611 are left alone.
  */
-static int k230_fdt_fixup_display(void *blob)
+int k230_fdt_fixup_display(void *blob)
 {
     int dsi_ep, lt_ep, node;
     u32 dsi_ph, lt_ph;

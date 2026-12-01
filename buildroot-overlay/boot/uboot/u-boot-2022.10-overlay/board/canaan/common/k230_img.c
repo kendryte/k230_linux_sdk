@@ -100,6 +100,29 @@ unsigned long get_CONFIG_PLAIN_ADDR(void)
 #define SUPPORT_MMC_LOAD_BOOT
 
 sysctl_boot_mode_e g_bootmod = SYSCTL_BOOT_MAX;
+char *g_bootmod_to_str(sysctl_boot_mode_e bootmod)
+{
+    char *str = "unknown";
+    switch (bootmod) {
+        case SYSCTL_BOOT_SDIO0:
+            str = "SDIO0";
+            break;
+        case SYSCTL_BOOT_SDIO1:
+            str = "SDIO1";
+            break;
+        case SYSCTL_BOOT_NORFLASH:
+            str = "NOR_FLASH";
+            break;
+        case SYSCTL_BOOT_NANDFLASH:
+            str = "NAND_FLASH";
+            break;
+        default:
+            str = "unknown";
+            break;
+    }
+    return str;
+}
+
 
 #ifdef USE_UBOOT_BOOTARGS
 __weak char *fdt_chosen_bootargs(void)
@@ -123,7 +146,7 @@ char *board_fdt_chosen_bootargs(void){
         else if(g_bootmod == SYSCTL_BOOT_NANDFLASH)
             bootargs = "ubi.mtd=7 rootfstype=ubifs rw root=ubi0_0 console=ttyS0,115200 earlycon=sbi";
     }
-    printf("g_bootmod = %d, bootargs=%s\n", g_bootmod, bootargs);
+    printf("g_bootmod = %s, bootargs=%s\n", g_bootmod_to_str(g_bootmod), bootargs);
     return bootargs;
 }
 #endif
@@ -863,7 +886,7 @@ int k230_img_load_boot_sys(en_boot_sys_t sys)
         ret = k230_img_load_sys_from_dev(sys, CONFIG_CIPHER_ADDR);
         if(ret){
             if(ret != IMG_PART_NOT_EXIT)
-                printf("sys %x  load error ret=%x\n", sys, ret);
+                printf("sys %x  load error ret=%x boot media %s\n", sys, ret, g_bootmod_to_str(g_bootmod));
             return ret;
         }
         ret = k230_img_boot_sys_bin((firmware_head_s * )CONFIG_CIPHER_ADDR);

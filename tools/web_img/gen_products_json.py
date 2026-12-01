@@ -110,6 +110,7 @@ def get_product_name_from_filepath(file_path):
             "CanMV_K230_GT6700" :"k230_canmv_gt6700_defconfig",
             "CanMV_K230D_LabPlusAiCamera":"k230d_canmv_labplus_ai_camera_defconfig",
             "CanMV_K230D_JUNROC_AI_CAM":"k230d_canmv_junroc_ai_cam_defconfig",
+            "CanMV_K230D_LUSHANPI_LITE":"k230d_canmv_lushanpi_lite_defconfig",
             "CanMV_K230_MRT":"k230_canmv_mrt_defconfig",
             "CanMV_K230_V3P0": "k230_canmv_v3_defconfig"
         }
@@ -308,6 +309,12 @@ json_str = u'''
         "k230d_canmv_labplus_ai_camera_defconfig": {
             "name": "labplus",
             "description": "k230d_canmv_labplus_ai_camera_defconfig",
+            "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
+            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
+        },
+        "k230d_canmv_lushanpi_lite_defconfig": {
+            "name": "庐山派Lite",
+            "description": "立创庐山派Lite K230D CanMV开发板",
             "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
             "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
         }
