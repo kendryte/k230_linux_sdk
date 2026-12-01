@@ -6,8 +6,14 @@ import hashlib
 import re
 import sys
 import io
-import urllib.request
-import urllib.error
+try:
+    # Python 3
+    import urllib.request as urllib_request
+    import urllib.error as urllib_error
+except ImportError:
+    # Python 2
+    import urllib2 as urllib_request
+    import urllib2 as urllib_error
 from datetime import datetime,timedelta
 from collections import OrderedDict
 
@@ -452,21 +458,27 @@ def notify_new_versions(new_items):
         "downloadUrl": LINUX_SDK_DOWNLOAD_URL,
     }).encode("utf-8")
 
-    req = urllib.request.Request(
+    # urllib2.Request (Python 2) 不接受 method 参数，POST 由 data 非空自动推断；
+    # Python 3 的 urllib.request.Request 两种方式都可以，这里统一不传 method。
+    req = urllib_request.Request(
         INTERNAL_NOTIFY_URL,
         data=body,
         headers={
             "Content-Type": "application/json",
             "X-Internal-Secret": INTERNAL_NOTIFY_SECRET,
         },
-        method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        # 用 getcode() 而不是 .status：Python 2 的响应对象没有 .status，
+        # 也不要用 with 语句，Python 2 的响应对象不支持上下文管理器协议。
+        resp = urllib_request.urlopen(req, timeout=10)
+        try:
             print("[notify] version-notify responded: {0} {1}".format(
-                resp.status, resp.read().decode("utf-8", "ignore")
+                resp.getcode(), resp.read().decode("utf-8", "ignore")
             ))
-    except urllib.error.URLError as e:
+        finally:
+            resp.close()
+    except urllib_error.URLError as e:
         print("[notify] failed to call version-notify: {0}".format(str(e)))
     except Exception as e:
         print("[notify] unexpected error calling version-notify: {0}".format(str(e)))
