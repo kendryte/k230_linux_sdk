@@ -141,13 +141,16 @@
  *            the one committed but not yet flipped in, so a third has to be
  *            waiting in the camera's queue or the sensor has nowhere to
  *            write. With two the preview sticks on its first frame for good.
- *   encoder  the encoder hands a frame straight back, so two is enough:
- *            one in the encoder, one being filled.
+ *   encoder  one in the encoder, one being filled, and a third to absorb a
+ *            round trip that runs over a frame period. With two, a frame
+ *            the encoder hands back late leaves the sensor with nowhere to
+ *            write and the whole frame is dropped, so the capture rate can
+ *            only land on 30/k - two buffers measured 7.5 fps.
  *   AI       the thread holds exactly one while the KPU runs, and drops
  *            whatever arrives meanwhile by design.
  */
 #define SCREEN_BUFFERS 3
-#define ENCODER_BUFFERS 2
+#define ENCODER_BUFFERS 3
 #define AI_BUFFERS 2
 
 static volatile sig_atomic_t g_stop;
