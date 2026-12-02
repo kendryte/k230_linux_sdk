@@ -976,6 +976,7 @@ release_image_publish:
         - k230_canmv_dongshanpi_defconfig
         - k230_evb_defconfig
         - k230_canmv_gt6700_defconfig
+        - k230d_canmv_lushanpi_lite_defconfig
   script:
     - echo "daily build image publish for ${CONF}"
     - |
