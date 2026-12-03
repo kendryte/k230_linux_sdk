@@ -17,19 +17,18 @@ SMART_IPC_LICENSE = Apache-2.0
 # they were meant to allow was never produced, and the #ifdefs they implied
 # in smart_ipc.c were a place for bugs to hide.
 SMART_IPC_DEPENDENCIES = libvcodec display libdrm librtsp_server live555 \
-	libnncase gsl-lite libmmz opencv4 webrtc cjson nonai2d
+	libnncase gsl-lite libmmz opencv4 webrtc cjson nonai2d face_detect
 
 define SMART_IPC_BUILD_DEB
 	mkdir -p $(@D)/deb/DEBIAN
-	$(call COPYFILE ,$(TARGET_DIR)/usr/bin/smart_ipc,$(@D)/deb/usr/bin/)
-	$(call COPYFILE ,$(TARGET_DIR)/usr/share/smart_ipc/face_detection_320.kmodel,$(@D)/deb/usr/share/smart_ipc/)
+	$(call COPYFILE ,$(TARGET_DIR)/root/app/smart_ipc,$(@D)/deb/root/app/)
 
 	echo "Package: k230-smart-ipc"                  >  $(@D)/deb/DEBIAN/control
 	echo "Version: $(SMART_IPC_VERSION)"            >> $(@D)/deb/DEBIAN/control
 	echo "Section: base"                            >> $(@D)/deb/DEBIAN/control
 	echo "Priority: optional"                       >> $(@D)/deb/DEBIAN/control
 	echo "Architecture: riscv64"                    >> $(@D)/deb/DEBIAN/control
-	echo "Depends: k230-libvcodec"                  >> $(@D)/deb/DEBIAN/control
+	echo "Depends: k230-libvcodec, k230-face-detect" >> $(@D)/deb/DEBIAN/control
 	echo "Maintainer: K230 Dev <dev@example.com>"   >> $(@D)/deb/DEBIAN/control
 	echo "Description: K230 network camera: screen + stream + face detection" >> $(@D)/deb/DEBIAN/control
 

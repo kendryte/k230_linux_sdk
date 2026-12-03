@@ -119,12 +119,11 @@ void ai_face_default_cfg(struct ai_face_cfg *cfg)
 
 	memset(cfg, 0, sizeof(*cfg));
 	cfg->dev = "/dev/video3";
-	/* This package's own copy, installed next to the binary by its
-	 * CMakeLists. Not the face_detect demo's: that one can be turned off
-	 * in the config or move its files, and smart_ipc would stop finding
-	 * a model through no fault of its own.
+	/* The face_detect package's own copy. Config.in selects
+	 * BR2_PACKAGE_FACE_DETECT, so it is always present; smart_ipc does
+	 * not keep a copy of its own.
 	 */
-	cfg->kmodel = "/usr/share/smart_ipc/face_detection_320.kmodel";
+	cfg->kmodel = "/root/app/face_detect/face_detection_320.kmodel";
 	cfg->width = 1280;
 	cfg->height = 720;
 	cfg->buffers = 3;

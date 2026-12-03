@@ -383,7 +383,7 @@ static void usage(const char *prog)
 "  -o, --ai-thresh 0..1  detection confidence threshold       default 0.6\n"
 "  -n, --ai-nms 0..1     non-maximum suppression threshold    default 0.2\n"
 "  -k, --ai-model FILE   detection model\n"
-"                        default /usr/share/smart_ipc/face_detection_320.kmodel\n"
+"                        default /root/app/face_detect/face_detection_320.kmodel\n"
 "\n"
 "  -t, --time SECONDS    run duration, 0 runs until interrupted    default 0\n"
 "  -S, --stats SECONDS   resource report interval, 0 disables it   default 5\n"

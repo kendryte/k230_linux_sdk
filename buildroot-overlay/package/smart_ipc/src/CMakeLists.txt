@@ -158,11 +158,6 @@ target_link_libraries(smart_ipc PRIVATE
     opencv_core
     Threads::Threads)
 
-# This package ships its own copy of the model rather than loading the
-# face_detect demo's: that demo can be deconfigured or move its files and
-# smart_ipc would start failing for no reason of its own. The file under
-# models/ is byte-identical to the one face_detect installs.
-install(FILES models/face_detection_320.kmodel
-    DESTINATION share/smart_ipc)
-
-install(TARGETS smart_ipc RUNTIME DESTINATION bin)
+# No kmodel installed here: smart_ipc loads the face_detect package's own
+# copy directly, see ai_face.cpp.
+install(TARGETS smart_ipc RUNTIME DESTINATION /root/app)
