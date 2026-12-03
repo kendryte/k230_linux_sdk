@@ -28,6 +28,10 @@ struct RtspHooks {
   // Points at KdRtspClient::Impl::watchVariable_. Non-zero means the owner
   // asked the live555 thread to exit, so a dropped session must not reconnect.
   char volatile *watch = nullptr;
+  // Copied from RtspClientInitParam. -1 attempts is forever.
+  int reconnect_attempts = -1;
+  unsigned reconnect_delay_us = 1000000;
+  unsigned reconnect_max_delay_us = 5000000;
 };
 
 // Back-channel setup runs on the live555 thread before the RTSPClient pointer
@@ -209,14 +213,22 @@ static ourRTSPClient *as_our(RTSPClient *client) {
   return (ourRTSPClient *)client;
 }
 
-// Set once PLAY succeeds on this live555 thread. A later socket drop then
-// reopens the same URL. The first DESCRIBE failure during init() does not.
+// Set once PLAY succeeds on this live555 thread. Only used for the log line
+// that tells a first connection apart from a recovery.
 static thread_local bool tls_had_play = false;
+// Backoff state for this thread's stream. tls_reconnect_left counts down to 0;
+// -1 means keep trying forever. Both go back to the configured values every
+// time the stream plays, so an outage an hour from now gets a full budget.
 static thread_local unsigned tls_backoff_us = 1000000;
-static thread_local int tls_reconnect_left = 3;
+static thread_local int tls_reconnect_left = -1;
 // The open RTSPClient on this live555 thread. runSession closes it when the
 // owner stops the loop; otherwise its socket, and the pbufs queued on it, leak.
 static thread_local ourRTSPClient *tls_client = nullptr;
+// The URL Open() was given. Reconnecting has to use this one and not
+// RTSPClient::url(), which after DESCRIBE is the session URL the server
+// handed back in Content-Base - that carries a trailing slash, and a server
+// that looks its streams up by path answers the next DESCRIBE with 404.
+static thread_local char *tls_origin_url = nullptr;
 
 // Used only on the live555 thread. Close() sets watch and joins that thread
 // before Impl or the player is destroyed, so these pointers stay valid.
@@ -248,15 +260,17 @@ static void scheduleReconnect(UsageEnvironment &env, char *url, const RtspHooks 
     delete[] url;
     return;
   }
-  if (tls_reconnect_left <= 0) {
+  if (tls_reconnect_left == 0) {
     printf("rtsp_client: reconnect gave up\n");
     delete[] url;
     if (hooks.event != nullptr) {
-      hooks.event->OnRtspClientEvent(1);
+      hooks.event->OnRtspClientEvent(RtspClientStopped);
     }
     return;
   }
-  tls_reconnect_left--;
+  if (tls_reconnect_left > 0) {
+    tls_reconnect_left--;
+  }
   ReconnectArgs *args = new ReconnectArgs;
   args->env = &env;
   args->url = url;
@@ -264,9 +278,11 @@ static void scheduleReconnect(UsageEnvironment &env, char *url, const RtspHooks 
   args->token = nullptr;
   tls_reconnect = args;
   unsigned delay = tls_backoff_us;
+  unsigned cap = hooks.reconnect_max_delay_us;
   unsigned next = tls_backoff_us * 2;
-  tls_backoff_us = next > 5000000 ? 5000000 : next;
-  printf("rtsp_client: session closed, reconnect in %u s\n", delay / 1000000);
+  tls_backoff_us = next > cap ? cap : next;
+  printf("rtsp_client: session closed, reconnect in %u.%03u s\n",
+         delay / 1000000, (delay / 1000) % 1000);
   args->token = env.taskScheduler().scheduleDelayedTask((int64_t)delay, reconnectTask, args);
 }
 
@@ -276,9 +292,7 @@ void openURL(UsageEnvironment& env, char const* progName, char const* rtspURL, c
   ourRTSPClient* rtspClient = ourRTSPClient::createNew(env, rtspURL, RTSP_CLIENT_VERBOSITY_LEVEL, progName);
   if (rtspClient == NULL) {
     env << "Failed to create a RTSP client for URL \"" << rtspURL << "\": " << env.getResultMsg() << "\n";
-    if (tls_had_play) {
-      scheduleReconnect(env, strDup(rtspURL), hooks);
-    }
+    scheduleReconnect(env, strDup(rtspURL), hooks);
     return;
   }
 
@@ -527,9 +541,18 @@ void continueAfterPLAY(RTSPClient* rtspClient, int resultCode, char* resultStrin
     }
     env << "...\n";
 
-    tls_had_play = true;
-    tls_backoff_us = 1000000;
-    tls_reconnect_left = 3;
+    {
+      // Playing again, so the next outage starts from a full budget.
+      const RtspHooks &hooks = as_our(rtspClient)->hooks;
+      printf("rtsp_client: %s %s\n", tls_had_play ? "reconnected to" : "playing",
+             rtspClient->url());
+      tls_had_play = true;
+      tls_backoff_us = hooks.reconnect_delay_us;
+      tls_reconnect_left = hooks.reconnect_attempts;
+      if (hooks.event != nullptr) {
+        hooks.event->OnRtspClientEvent(RtspClientConnected);
+      }
+    }
     success = True;
   } while (0);
   delete[] resultString;
@@ -632,10 +655,13 @@ void shutdownStream(RTSPClient* rtspClient, int exitCode, bool allow_reconnect) 
   env << *rtspClient << "Closing the stream.\n";
   ourRTSPClient *ours = as_our(rtspClient);
   RtspHooks hooks = ours->hooks;
-  char *urlCopy = strDup(rtspClient->url());
-  // PLAY already succeeded and the owner did not ask the thread to exit.
-  // A normal end (SDP duration) passes allow_reconnect false.
-  bool replay = allow_reconnect && tls_had_play && hooks.watch != nullptr && *hooks.watch == 0;
+  char *urlCopy = strDup(tls_origin_url != nullptr ? tls_origin_url :
+							rtspClient->url());
+  // The owner did not ask the thread to exit, and this is not a finite stream
+  // that played to its end (streamTimerHandler passes allow_reconnect false).
+  // A connection that never played yet is reopened too: a camera that is not
+  // up when Open() is called is the same problem as one that goes away later.
+  bool replay = allow_reconnect && hooks.watch != nullptr && *hooks.watch == 0;
   // Close() may hold the owner's lock while it joins this thread, so the
   // owner-requested shutdown must not call back into it.
   bool owner_closing = hooks.watch != nullptr && *hooks.watch != 0;
@@ -647,12 +673,19 @@ void shutdownStream(RTSPClient* rtspClient, int exitCode, bool allow_reconnect) 
     // Note that this will also cause this stream's "StreamClientState" structure to get reclaimed.
 
   if (event) {
-    event->OnRtspClientEvent(0);
+    event->OnRtspClientEvent(RtspClientDisconnected);
   }
   if (replay) {
+    // Reports Stopped itself when the attempts run out.
     scheduleReconnect(env, urlCopy, hooks);
   } else {
     delete[] urlCopy;
+    // Nothing more is coming, so say so: every Disconnected is followed by
+    // Connected or Stopped, and an application that only watches those two
+    // never has to guess which kind of silence it is in.
+    if (event) {
+      event->OnRtspClientEvent(RtspClientStopped);
+    }
   }
 }
 
@@ -1037,8 +1070,9 @@ Boolean DummySink::continuePlaying() {
 void runSession(UsageEnvironment &env, const char *url, const RtspHooks &hooks, char volatile &watch) {
   tls_backchannel_source = hooks.backchannel_source;
   tls_had_play = false;
-  tls_backoff_us = 1000000;
-  tls_reconnect_left = 3;
+  tls_backoff_us = hooks.reconnect_delay_us;
+  tls_reconnect_left = hooks.reconnect_attempts;
+  tls_origin_url = strDup(url);
   openURL(env, "BackChannel RTSP Client", url, hooks);
   env.taskScheduler().doEventLoop(&watch);
   if (tls_client != nullptr) {
@@ -1054,6 +1088,8 @@ void runSession(UsageEnvironment &env, const char *url, const RtspHooks &hooks, 
   }
   tls_backchannel_source = nullptr;
   tls_had_play = false;
+  delete[] tls_origin_url;
+  tls_origin_url = nullptr;
   printf("KdRtspClient thread exit\n");
 }
 
@@ -1089,6 +1125,9 @@ class KdRtspClient::Impl {
     IOnVideoData *on_video_data_{nullptr};
     IOnBackChannel *on_backchannel_{nullptr};
     IRtspClientEvent *on_event_{nullptr};
+    int reconnect_attempts_{-1};
+    unsigned reconnect_delay_us_{1000000};
+    unsigned reconnect_max_delay_us_{5000000};
 };
 
 int KdRtspClient::Impl::Init(const RtspClientInitParam &param) {
@@ -1104,6 +1143,15 @@ int KdRtspClient::Impl::Init(const RtspClientInitParam &param) {
   on_audio_data_ = param.on_audio_data;
   on_video_data_ = param.on_video_data;
   on_event_ = param.on_event;
+  reconnect_attempts_ = param.reconnect_attempts;
+  // A zero delay would spin the scheduler, so the floor is one tick of a
+  // tenth of a second; the ceiling can never be below it.
+  reconnect_delay_us_ = param.reconnect_delay_ms < 100 ? 100000 :
+                                                         param.reconnect_delay_ms * 1000;
+  reconnect_max_delay_us_ = param.reconnect_max_delay_ms * 1000;
+  if (reconnect_max_delay_us_ < reconnect_delay_us_) {
+    reconnect_max_delay_us_ = reconnect_delay_us_;
+  }
   initialized_ = true;
   started_ = false;
   return 0;
@@ -1146,6 +1194,9 @@ int KdRtspClient::Impl::Open(const char *url) {
         hooks.require_backchannel = enableBackchanel_;
         hooks.backchannel_source = enableBackchanel_ ? g711_source_ : nullptr;
         hooks.watch = &watchVariable_;
+        hooks.reconnect_attempts = reconnect_attempts_;
+        hooks.reconnect_delay_us = reconnect_delay_us_;
+        hooks.reconnect_max_delay_us = reconnect_max_delay_us_;
         backchannel_test::runSession(*env_, rtsp_url.c_str(), hooks, watchVariable_);
       });
   started_ = true;

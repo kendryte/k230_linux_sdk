@@ -256,7 +256,8 @@ void display_free_plane(struct display_plane* plane) {
     free(plane);
 }
 
-struct display_plane* display_get_plane(struct display* display, unsigned int fourcc) {
+struct display_plane* display_get_plane_by_id(struct display* display, unsigned int fourcc,
+                                              uint32_t want_id) {
     drmModePlaneResPtr planes;
     drmModePlanePtr plane;
     unsigned i, j;
@@ -272,6 +273,10 @@ struct display_plane* display_get_plane(struct display* display, unsigned int fo
         if (!plane) {
             pr("drmModeGetPlane error");
             break;
+        }
+        if (want_id != 0 && plane->plane_id != want_id) {
+            drmModeFreePlane(plane);
+            continue;
         }
         if (check_plane_in_use(display, plane->plane_id)) {
             continue;
@@ -328,7 +333,12 @@ struct display_plane* display_get_plane(struct display* display, unsigned int fo
         plane = NULL;
     }
     drmModeFreePlaneResources(planes);
-    pr("No suitable plane for %c%c%c%c", (fourcc >> 0) & 0xff, (fourcc >> 8) & 0xff, (fourcc >> 16) & 0xff, (fourcc >> 24) & 0xff);
+    if (want_id != 0) {
+        pr("plane %u does not take %c%c%c%c, or is already in use", want_id,
+           (fourcc >> 0) & 0xff, (fourcc >> 8) & 0xff, (fourcc >> 16) & 0xff, (fourcc >> 24) & 0xff);
+    } else {
+        pr("No suitable plane for %c%c%c%c", (fourcc >> 0) & 0xff, (fourcc >> 8) & 0xff, (fourcc >> 16) & 0xff, (fourcc >> 24) & 0xff);
+    }
     return NULL;
 
 found_plane:
@@ -360,6 +370,10 @@ found_plane:
     display_plane->first = true;
 
     return display_plane;
+}
+
+struct display_plane* display_get_plane(struct display* display, unsigned int fourcc) {
+    return display_get_plane_by_id(display, fourcc, 0);
 }
 
 #define ALIGN_UP(x,a) ((x+a-1)/a*a)
@@ -649,12 +663,22 @@ struct display_buffer* display_import_buffer_planes(struct display_plane* plane,
                                                     const int* dmabuf_fds, unsigned nfds,
                                                     uint32_t width, uint32_t height,
                                                     uint32_t stride) {
+    return display_import_buffer_window(plane, dmabuf_fds, nfds, 0, 0, width, height, height,
+                                        stride);
+}
+
+struct display_buffer* display_import_buffer_window(struct display_plane* plane,
+                                                    const int* dmabuf_fds, unsigned nfds,
+                                                    uint32_t x, uint32_t y, uint32_t width,
+                                                    uint32_t height, uint32_t frame_height,
+                                                    uint32_t stride) {
     struct drm_prime_handle prime;
     struct drm_gem_close gem_close;
     uint32_t handles[4] = {0, 0, 0, 0}, pitches[4] = {0, 0, 0, 0}, offsets[4] = {0, 0, 0, 0};
     const struct display* display = plane->display;
     struct display_buffer* buffer;
     uint32_t uv_handle = 0;
+    uint32_t bpp, uv_y;
     bool semiplanar;
 
     if (dmabuf_fds == NULL || nfds < 1 || nfds > 2 || dmabuf_fds[0] < 0 || width == 0 ||
@@ -664,9 +688,15 @@ struct display_buffer* display_import_buffer_planes(struct display_plane* plane,
         return NULL;
     }
 
-    if (stride == 0) {
-        stride = default_stride(plane->fourcc, width);
+    if (frame_height < y + height) {
+        frame_height = y + height;
     }
+
+    if (stride == 0) {
+        stride = default_stride(plane->fourcc, x + width);
+    }
+
+    bpp = default_stride(plane->fourcc, 1);
 
     switch (plane->fourcc) {
         case DRM_FORMAT_NV12:
@@ -685,13 +715,24 @@ struct display_buffer* display_import_buffer_planes(struct display_plane* plane,
         return NULL;
     }
 
+    if (semiplanar && ((x | y) & 1)) {
+        pr("import: a %08x window has to start on an even pixel, not (%u,%u)", plane->fourcc, x,
+           y);
+        return NULL;
+    }
+
+    if (semiplanar && chroma_height(plane->fourcc, y, &uv_y) != 0) {
+        pr("import: fourcc %08x has no chroma layout", plane->fourcc);
+        return NULL;
+    }
+
     memset(&prime, 0, sizeof(prime));
     prime.fd = dmabuf_fds[0];
     CKE(ioctl(display->fd, DRM_IOCTL_PRIME_FD_TO_HANDLE, &prime), error);
 
     handles[0] = prime.handle;
     pitches[0] = stride;
-    offsets[0] = 0;
+    offsets[0] = y * stride + x * bpp;
 
     if (semiplanar && nfds == 2) {
         /* Chroma in an allocation of its own, starting at its own offset 0 */
@@ -704,7 +745,7 @@ struct display_buffer* display_import_buffer_planes(struct display_plane* plane,
         uv_handle = uv_prime.handle;
         handles[1] = uv_handle;
         pitches[1] = stride;
-        offsets[1] = 0;
+        offsets[1] = uv_y * stride + x * bpp;
     } else if (semiplanar) {
         /*
          * Semiplanar YUV in a single allocation: both planes point at the same
@@ -714,7 +755,7 @@ struct display_buffer* display_import_buffer_planes(struct display_plane* plane,
          */
         handles[1] = prime.handle;
         pitches[1] = stride;
-        offsets[1] = stride * height;
+        offsets[1] = stride * frame_height + uv_y * stride + x * bpp;
     }
 
     buffer = malloc(sizeof(struct display_buffer));

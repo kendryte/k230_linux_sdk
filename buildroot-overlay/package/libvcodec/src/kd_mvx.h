@@ -72,9 +72,15 @@
  *   1. It has to be set BEFORE the firmware is loaded. mvx_session.c,
  *      mvx_session_set_dsl_frame() returns -EBUSY once is_fw_loaded() is
  *      true, and the firmware is fetched as soon as both queues are
- *      streaming (see dec_probe_output() in kd_dec.c).
+ *      streaming (see kd_dec_start() in kd_dec.c).
  *
  *   2. Down only. There is no upscaler.
+ *
+ * Setting it only records the size in the session. try_format()
+ * (mvx_session.c:2433) is what folds it into the frame port, and that runs on
+ * S_FMT and on the firmware's sequence report, not on this ioctl. So issue an
+ * S_FMT on the frame queue afterwards if G_FMT is to answer with the scaled
+ * size before the stream has been parsed.
  */
 struct kd_mvx_dsl_frame {
 	unsigned int width;
@@ -83,6 +89,19 @@ struct kd_mvx_dsl_frame {
 
 #define KD_VIDIOC_S_MVX_DSL_FRAME \
 	_IOWR('V', BASE_VIDIOC_PRIVATE + 6, struct kd_mvx_dsl_frame)
+
+/*
+ * Set on a frame buffer the firmware hands back without filling it: the group
+ * it belongs to no longer serves the stream, either because the buffers are
+ * too small or because there are fewer of them than buffer_min. Replacing the
+ * group is the only way forward (mvx-v4l2-controls.h:141, raised in
+ * mvx_v4l2_buffer.c:438 and mvx_v4l2_vidioc.c:652).
+ *
+ * The value differs between driver versions - the copy of mvx-v4l2-controls.h
+ * shipped with mvx_player still says 0x07000000 - so it is read from the
+ * driver actually running on this chip, not from the vendor sample.
+ */
+#define KD_V4L2_BUF_FLAG_NEED_REALLOC 0x20000000u
 
 /*
  * The three things this driver is easiest to get wrong, written down once.

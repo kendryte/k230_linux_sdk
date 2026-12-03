@@ -19,8 +19,21 @@ dropped because it builds a `.a` the rt-smart way.
 
 ## Local changes
 
-None, and it is worth keeping it that way so the next sync stays a plain copy.
-`diff -r` against the rt-smart directory should report only the Makefile.
+Reconnecting, in `rtsp_client.cpp` and `include/rtsp_client.h`. Everything
+else is still a byte-for-byte copy, so a sync has to carry these across (or
+go the other way and give rt-smart the same behaviour):
+
+| what | before | now |
+|---|---|---|
+| attempts | 3, then permanently dead | `reconnect_attempts`, -1 by default, i.e. forever |
+| backoff | 1s doubling to a hard-coded 5s | same, with `reconnect_delay_ms` / `reconnect_max_delay_ms` |
+| first connection | a server that was not up yet never got a second try | reopened like any other drop |
+| events | 0 on every drop, 1 when it gave up | `RtspClientDisconnected` / `Connected` / `Stopped`, 0 and 1 keeping their old values |
+
+The point of the event change is that `Disconnected` used to be the only
+thing an application heard, so it had to treat a two-second outage as the end
+of the stream. Now every `Disconnected` is followed by `Connected` or
+`Stopped`, and only `Stopped` means no more data is coming.
 
 ## It needs a live555 patch
 
@@ -90,3 +103,35 @@ Link with `-lrtsp_client`. Frames arrive on the client's own thread, so do not
 block in the callbacks. `SendAudioData()` is the back channel direction and
 only works if the server answered the `Require:` header -- `OnBackChannelStart()`
 tells you that it did.
+
+### Reconnecting
+
+It is automatic and on by default: there is nothing to call. The client
+reopens the stream after a TCP close, an RTCP BYE or a source closure, backing
+off 1s, 2s, 4s, 5s, 5s... and it keeps trying for as long as the stream is
+open. `Close()` is the only thing that stops it.
+
+An application that wants to know what is happening implements
+`IRtspClientEvent`:
+
+```c
+void OnRtspClientEvent(int event) override {
+    switch (event) {
+    case RtspClientDisconnected: /* pictures have stopped, hold the last one */ break;
+    case RtspClientConnected:    /* they are back - expect a new keyframe */   break;
+    case RtspClientStopped:      /* nothing more is coming */                  break;
+    }
+}
+```
+
+After `Connected` the stream starts over: new parameter sets, timestamps from
+somewhere else, possibly a different resolution. Whatever was queued from
+before belongs to a sequence that is over and should be dropped.
+
+The three knobs, all optional:
+
+```c
+p.reconnect_attempts = -1;      // forever (default); 0 turns it off
+p.reconnect_delay_ms = 1000;    // first retry
+p.reconnect_max_delay_ms = 5000;// the ceiling it doubles up to
+```

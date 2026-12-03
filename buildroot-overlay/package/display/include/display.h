@@ -88,6 +88,13 @@ struct display_plane {
 void display_exit(struct display* display);
 struct display* display_init(unsigned device);
 struct display_plane* display_get_plane(struct display* display, unsigned int fourcc);
+/*
+ * The same, but for one named DRM plane instead of whichever one comes first.
+ * @plane_id 0 is display_get_plane(). Fails when that plane is taken, cannot
+ * drive this CRTC, or does not do @fourcc.
+ */
+struct display_plane* display_get_plane_by_id(struct display* display, unsigned int fourcc,
+                                              uint32_t plane_id);
 void display_free_plane(struct display_plane* plane);
 struct display_buffer* display_allocate_buffer(struct display_plane* plane, uint32_t width, uint32_t height);
 /*
@@ -121,6 +128,20 @@ struct display_buffer* display_import_buffer(struct display_plane* plane, int dm
 struct display_buffer* display_import_buffer_planes(struct display_plane* plane,
                                                     const int* dmabuf_fds, unsigned nfds,
                                                     uint32_t width, uint32_t height,
+                                                    uint32_t stride);
+/*
+ * The same, but showing only the @width x @height rectangle at (@x, @y) of a
+ * frame that is @frame_height lines tall. The lines keep their full @stride,
+ * so this crops and does not resample - the display controller has no scaler,
+ * and a cell of a split screen is rarely the shape of a video.
+ *
+ * @x and @y must be even for the semiplanar YUV formats, and @frame_height is
+ * what says where the chroma begins when the whole frame is in one fd.
+ */
+struct display_buffer* display_import_buffer_window(struct display_plane* plane,
+                                                    const int* dmabuf_fds, unsigned nfds,
+                                                    uint32_t x, uint32_t y, uint32_t width,
+                                                    uint32_t height, uint32_t frame_height,
                                                     uint32_t stride);
 void display_free_plane(struct display_plane* plane);
 void display_free_buffer(struct display_buffer* buffer);

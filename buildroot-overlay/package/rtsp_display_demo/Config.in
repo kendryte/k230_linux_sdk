@@ -1,0 +1,35 @@
+config BR2_PACKAGE_RTSP_DISPLAY_DEMO
+	bool "k230 rtsp_display_demo (RTSP client, decode and display)"
+	depends on BR2_RISCV_64
+	select BR2_PACKAGE_LIBVCODEC
+	select BR2_PACKAGE_DISPLAY
+	select BR2_PACKAGE_LIBDRM
+	# The RTSP side: librtsp_client is live555 underneath.
+	select BR2_PACKAGE_LIVE555
+	select BR2_PACKAGE_LIBRTSP_CLIENT
+	# Only for nonai2d-v4l2-controls.h, which names the control that puts
+	# the 2D engine into colour conversion mode. The module itself has to
+	# be loaded at run time for the fourth channel onwards.
+	select BR2_PACKAGE_NONAI2D
+	help
+	  Two programs.
+
+	  rtsp_display_multi takes up to six RTSP URLs and plays them all at
+	  once, side by side. The display controller has seven layers with
+	  independent positions - three that take the decoder's NV12 and four
+	  that take RGB - so a split screen is laid out by the hardware and
+	  nothing composes anything. The fourth stream onwards goes through
+	  the 2D engine on the way, to turn NV12 into RGB; that is hardware
+	  too, so the CPU never touches a pixel on any path.
+
+	  rtsp_display is the same engine with one stream, filling the
+	  screen. Start there: if one stream does not play there is no point
+	  looking at why four do not.
+
+	  The picture size is read out of the stream's own parameter set, so
+	  the decoder is built at the right scale straight away instead of
+	  decoding once to find out and starting over. Streams whose
+	  parameter set cannot be read fall back to doing it the slow way,
+	  which costs a group of pictures.
+
+	  Run either with --help for the options.

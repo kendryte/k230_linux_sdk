@@ -448,14 +448,17 @@ int kd_jpeg_encode(unsigned width, unsigned height, kd_pixfmt pixfmt,
 /* ========================================================================
  * Decoder
  *
- * The big difference from the encoder: the resolution is only known once
- * decoding has started. So output buffers cannot be attached up front.
+ * Used the same way round as the encoder: describe the stream, attach the
+ * frames, start once. The decoder reports its output geometry from the moment
+ * it is created, so kd_dec_get_frameinfo() answers before kd_dec_start() and
+ * the frames can be allocated and attached first.
  *
  * Easy path - let the library allocate the output frames:
  *
  *     kd_dec_cfg_default(&cfg);
  *     cfg.codec = KD_CODEC_H264;
- *     cfg.auto_output_buffers = 8;   // the library handles SOURCE_CHANGE
+ *     cfg.width = 1920; cfg.height = 1080;   // from the SDP or the container
+ *     cfg.auto_output_buffers = 8;
  *     kd_dec_create(&dec, &cfg);
  *     kd_dec_start(dec);
  *
@@ -465,24 +468,30 @@ int kd_jpeg_encode(unsigned width, unsigned height, kd_pixfmt pixfmt,
  *         kd_dec_release_frame(dec, &frame);
  *     }
  *
- * Zero copy path - DRM owns the frames, so leave auto_output_buffers at 0
- * and react to KD_ERR_SRC_CHANGE:
+ * Zero copy path - DRM owns the frames, so leave auto_output_buffers at 0 and
+ * attach them between create and start:
  *
- *     ret = kd_dec_get_frame(dec, &frame, 100);
- *     if (ret == KD_ERR_SRC_CHANGE) {
- *         kd_dec_frameinfo info;
- *         kd_dec_get_frameinfo(dec, &info);
+ *     kd_dec_create(&dec, &cfg);
+ *     kd_dec_get_frameinfo(dec, &info);
  *
- *         // allocate n frames from DRM, one buffer per plane, each exported
- *         // with DRM_IOCTL_PRIME_HANDLE_TO_FD. info.nplanes says how many
- *         // the driver wants - 2 for NV12 - and committing a different
- *         // number is what attach refuses.
- *         kd_bufgroup_create_external(&grp, n);
- *         for (i...)
- *             kd_bufgroup_commit_planes(grp, i, fd[i], info.plane_size,
- *                                       info.nplanes);
- *         kd_dec_attach_output(dec, grp);
- *     }
+ *     // allocate n frames from DRM, one buffer per plane, each exported with
+ *     // DRM_IOCTL_PRIME_HANDLE_TO_FD. info.nplanes says how many the driver
+ *     // wants - 2 for NV12 - and committing a different number is what
+ *     // attach refuses. n has to cover info.min_buffers plus however many
+ *     // frames the application itself holds on to - a frame being scanned out
+ *     // is not available to the decoder.
+ *     kd_bufgroup_create_external(&grp, n);
+ *     for (i...)
+ *         kd_bufgroup_commit_planes(grp, i, fd[i], info.plane_size,
+ *                                   info.nplanes);
+ *     kd_dec_attach_output(dec, grp);
+ *     kd_dec_start(dec);
+ *
+ * Getting cfg.width/height wrong costs nothing but a reallocation: once the
+ * stream has been parsed, kd_dec_get_frame() returns KD_ERR_SRC_CHANGE and the
+ * same three calls - get_frameinfo, build a group, attach_output - swap the
+ * frames out mid-stream. Leaving them at 0 works too; the decoder then starts
+ * on a placeholder frame and reports KD_ERR_SRC_CHANGE as soon as it knows.
  *
  * The library will not reallocate external output buffers for you: that
  * memory belongs to the application and may well be scanned out by a DRM
@@ -499,10 +508,14 @@ typedef struct {
 	kd_codec codec;
 	kd_pixfmt pixfmt; /* wanted output format, NV12 by default */
 
-	/* Resolution hint. Fill it in when a container such as mp4 tells you,
-	 * it saves one SOURCE_CHANGE round trip; leave 0 when unknown.
-	 * It really is only a hint: the firmware decides the final size, and
-	 * getting the hint wrong does not break anything. */
+	/* Resolution of the stream. Fill it in whenever something says so - an
+	 * mp4 header, an SDP - and the decoder is fully described from
+	 * kd_dec_create() on: kd_dec_get_frameinfo() answers with the final
+	 * geometry and the output frames can be attached before starting.
+	 *
+	 * It stays a hint, not a promise. The firmware has the last word, and
+	 * being wrong only costs the reallocation round trip it would have
+	 * cost anyway with this left at 0. */
 	unsigned width;
 	unsigned height;
 
@@ -510,8 +523,9 @@ typedef struct {
 	size_t stream_buffer_size; /* largest packet in bytes, 0 = 1MB */
 
 	/* Non-zero means the library allocates this many output frames itself
-	 * when the resolution becomes known, and kd_dec_get_frame() never
-	 * reports KD_ERR_SRC_CHANGE. The frames are then ordinary mapped
+	 * - at kd_dec_start(), and again by itself should the resolution turn
+	 * out different - and kd_dec_get_frame() never reports
+	 * KD_ERR_SRC_CHANGE. The frames are then ordinary mapped
 	 * memory reachable through kd_frame.data, which rules out zero copy
 	 * to DRM - leave this at 0 for that. The driver's minimum is honoured
 	 * if it is larger than the value given here. */
@@ -549,7 +563,11 @@ typedef struct {
 	unsigned height;
 	unsigned stride; /* bytes per line */
 	kd_pixfmt pixfmt;
-	unsigned min_buffers; /* driver minimum, allocating a few more is safer */
+	/* How many frames to put on the output queue, at the very least. Add
+	 * to it whatever the application holds on to - a frame queued for
+	 * scanout is a frame the decoder cannot write into - or the decoder
+	 * runs out and the pipeline stalls without reporting anything. */
+	unsigned min_buffers;
 	size_t buffer_size; /* bytes per frame, use it when asking DRM */
 
 	/*
@@ -608,22 +626,33 @@ int kd_dec_start(kd_dec *dec);
 int kd_dec_send_stream(kd_dec *dec, const void *data, size_t size, int64_t pts,
 		       unsigned flags);
 
-/** Output frame geometry, valid once the resolution is known. Call it after
- *  KD_ERR_SRC_CHANGE. */
+/**
+ * Output frame geometry. Valid from kd_dec_create() on, where it reflects
+ * cfg.width/height and cfg.scale_width/height; call it again after
+ * KD_ERR_SRC_CHANGE to get what the stream really carries.
+ */
 int kd_dec_get_frameinfo(kd_dec *dec, kd_dec_frameinfo *info);
 
 /**
- * Attach output buffers, after KD_ERR_SRC_CHANGE. May be called again when
- * the resolution changes once more; the previous group is detached.
+ * Put the frames the decoder should write into on its output queue.
+ *
+ * Call it before kd_dec_start(), which is the cheapest and steadiest way to
+ * run: the decoder then starts once and keeps going. Calling it after
+ * KD_ERR_SRC_CHANGE works too and detaches the previous group, at the cost of
+ * stopping and restarting the output queue mid-stream.
+ *
+ * The group is not copied and stays the caller's to free, after the decoder
+ * is destroyed or another group has replaced it.
  */
 int kd_dec_attach_output(kd_dec *dec, kd_bufgroup *grp);
 
 /**
  * Get one decoded frame.
  *
- * KD_ERR_SRC_CHANGE: resolution known or changed, go to kd_dec_get_frameinfo()
- *                    and kd_dec_attach_output(). Never returned when
- *                    cfg.auto_output_buffers is set.
+ * KD_ERR_SRC_CHANGE: the attached frames no longer serve the stream, go to
+ *                    kd_dec_get_frameinfo() and kd_dec_attach_output(). Only
+ *                    happens when cfg.width/height did not match the stream,
+ *                    and never when cfg.auto_output_buffers is set.
  * KD_ERR_EOS:        stream finished.
  * KD_ERR_AGAIN:      nothing ready yet.
  */
