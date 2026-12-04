@@ -48,12 +48,19 @@ print_green() { echo -e "${GREEN}$*${NONE}"; }
 #   - otherwise PY312_DEB_PREFERRED is tried first, then the newest version of
 #     the PY312_DEB_SERIES series that is available for all packages (online
 #     pool listing, or the local download cache when offline).
+#
+# PY312_DEB_BASE defaults to the SDK's own mirror (same BR2_PRIMARY_SITE used
+# for every other distribution download, see distribution.sh's DISTR_DOWN_URI)
+# rather than ports.ubuntu.com directly, since some build environments (CI)
+# only have network access to that mirror.
 PY312_DEB_VERSION_PINNED="${PY312_DEB_VERSION:-}"
-PY312_DEB_PREFERRED="${PY312_DEB_PREFERRED:-3.12.3-1ubuntu0.17}"
+PY312_DEB_PREFERRED="${PY312_DEB_PREFERRED:-3.12.3-1ubuntu0.18}"
 # Stay on noble's 3.12.3 build; other 3.12.x uploads in the pool belong to
 # other Ubuntu releases.
 PY312_DEB_SERIES="${PY312_DEB_SERIES:-3.12.3-1}"
-PY312_DEB_BASE="${PY312_DEB_BASE:-https://ports.ubuntu.com/ubuntu-ports/pool/main/p/python3.12}"
+PY312_DEB_UPSTREAM_BASE="https://ports.ubuntu.com/ubuntu-ports/pool/main/p/python3.12"
+PY312_DEB_BASE="${PY312_DEB_BASE:-${BR2_PRIMARY_SITE:+${BR2_PRIMARY_SITE}/python3.12-riscv64}}"
+PY312_DEB_BASE="${PY312_DEB_BASE:-${PY312_DEB_UPSTREAM_BASE}}"
 PY312_DEBS="libpython3.12-dev python3.12-dev libpython3.12-stdlib libpython3.12-minimal"
 
 STAGING_DIR="${BRW_BUILD_DIR}/staging"
@@ -119,6 +126,12 @@ if [ -n "${PY312_DEB_VERSION_PINNED}" ]; then
     print_blue "Using pinned python3.12 version ${PY312_DEB_VERSION}"
 elif cached_all "${PY312_DEB_PREFERRED}"; then
     PY312_DEB_VERSION="${PY312_DEB_PREFERRED}"
+elif [ "${PY312_DEB_BASE}" != "${PY312_DEB_UPSTREAM_BASE}" ]; then
+    # A mirror (BR2_PRIMARY_SITE or an explicit PY312_DEB_BASE) doesn't serve
+    # an Apache-style directory listing to scrape, and we control what gets
+    # uploaded there, so just trust the preferred version is what was mirrored.
+    PY312_DEB_VERSION="${PY312_DEB_PREFERRED}"
+    print_blue "Using mirror ${PY312_DEB_BASE}, assuming python3.12 version ${PY312_DEB_VERSION}"
 else
     print_blue "Querying ${PY312_DEB_BASE}/ for available python3.12 versions..."
     POOL_LIST="$(wget -q -O - "${PY312_DEB_BASE}/" 2>/dev/null \
