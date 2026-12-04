@@ -8,7 +8,7 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "buildroot/toolchainfile.cmake")
 
     set(src main.cc licence_det.cc licence_reco.cc anchors_320.cpp anchors_640.cpp text_paint.cc)
     link_libraries(freetype)
-    include(../common/ai_demo_cml_common)
+    include(../common/ai_demo_app.cmake)
 
     install(FILES ${AIDEMO_KMODEL_DIR}/LPD_640.kmodel DESTINATION  /root/app/${PROJECT_NAME}/)
     install(FILES ${AIDEMO_KMODEL_DIR}/licence_reco.kmodel DESTINATION  /root/app/${PROJECT_NAME}/)

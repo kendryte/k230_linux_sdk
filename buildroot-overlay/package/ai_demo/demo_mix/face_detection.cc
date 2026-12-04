@@ -24,9 +24,8 @@
  */
 #include "setting.h"
 #include "face_detection.h"
+#include "anchors.h"
 
-extern float kAnchors320[4200][4];
-extern float kAnchors640[16800][4];
 static float (*g_anchors)[4];
 
 cv::Scalar color_list_for_det[] = {

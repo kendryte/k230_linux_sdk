@@ -2,8 +2,8 @@ cmake_minimum_required(VERSION 3.10)
 if(CMAKE_TOOLCHAIN_FILE MATCHES "buildroot/toolchainfile.cmake")
     get_filename_component(CURRENT_DIR_NAME ${CMAKE_CURRENT_SOURCE_DIR} NAME)
     project(${CURRENT_DIR_NAME})
-    set(src main.cc  face_detection.cc eye_gaze.cc anchors_320.cc anchors_640.cc)
-    include(../common/ai_demo_cml_common)
+    set(src main.cc  face_detection.cc eye_gaze.cc)
+    include(../common/ai_demo_app.cmake)
     install(FILES ${AIDEMO_KMODEL_DIR}/face_detection_320.kmodel DESTINATION  /root/app/${PROJECT_NAME}/)
     install(FILES ${AIDEMO_KMODEL_DIR}/eye_gaze.kmodel DESTINATION  /root/app/${PROJECT_NAME}/)
     install(FILES ${AIDEMO_IMAGES_DIR}/1024x1111.jpg DESTINATION  /root/app/${PROJECT_NAME}/)
@@ -15,7 +15,7 @@ else()
         ${CMAKE_SOURCE_DIR}/common/utils.cc
         ${CMAKE_SOURCE_DIR}/common/ai_base.cc
         ${CMAKE_SOURCE_DIR}/common/sensor_buf_manager.cc
-        face_detection.cc eye_gaze.cc anchors_320.cc anchors_640.cc)
+        face_detection.cc eye_gaze.cc ${CMAKE_SOURCE_DIR}/common/anchors_320.cc ${CMAKE_SOURCE_DIR}/common/anchors_640.cc)
     set(bin eye_gaze.elf)
 
     add_executable(${bin} ${src})

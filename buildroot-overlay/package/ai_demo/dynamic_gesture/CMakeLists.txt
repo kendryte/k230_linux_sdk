@@ -3,7 +3,7 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "buildroot/toolchainfile.cmake")
     get_filename_component(CURRENT_DIR_NAME ${CMAKE_CURRENT_SOURCE_DIR} NAME)
     project(${CURRENT_DIR_NAME})
     set(src main.cc  hand_detection.cc hand_keypoint.cc dynamic_gesture.cc)
-    include(../common/ai_demo_cml_common)
+    include(../common/ai_demo_app.cmake)
 
     install(FILES ${AIDEMO_KMODEL_DIR}/hand_det.kmodel DESTINATION  /root/app/${PROJECT_NAME}/)
     install(FILES ${AIDEMO_KMODEL_DIR}/handkp_det.kmodel DESTINATION  /root/app/${PROJECT_NAME}/)

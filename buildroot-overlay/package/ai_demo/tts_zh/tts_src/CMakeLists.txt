@@ -6,7 +6,7 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "buildroot/toolchainfile.cmake")
             fastspeech2.cc
             length_regulator.cpp
             play_pcm.cc)
-    include(../../common/ai_demo_cml_common)
+    include(../../common/ai_demo_app.cmake)
     target_link_libraries(${bin} PRIVATE tts_zh_lib alure2 asound libopenal.so )
     install(FILES ${AIDEMO_KMODEL_DIR}/zh_fastspeech_1.kmodel  DESTINATION  /root/app/${PROJECT_NAME}/)
     install(FILES ${AIDEMO_KMODEL_DIR}/zh_fastspeech_2.kmodel  DESTINATION  /root/app/${PROJECT_NAME}/)

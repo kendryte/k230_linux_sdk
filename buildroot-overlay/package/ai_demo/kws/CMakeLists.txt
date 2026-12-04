@@ -7,7 +7,7 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "buildroot/toolchainfile.cmake")
             fft.cc
             get_pcm.cc
             play_wav.cc)
-    include(../common/ai_demo_cml_common)
+    include(../common/ai_demo_app.cmake)
     target_link_libraries(${bin} PRIVATE alure2 asound libopenal.so)
     install(FILES ${AIDEMO_KMODEL_DIR}/kws.kmodel  DESTINATION  /root/app/${PROJECT_NAME}/)
     install(DIRECTORY ${AIDEMO_KMODEL_DIR}/../utils/reply_wav/  DESTINATION  /root/app/${PROJECT_NAME}/reply_wav)

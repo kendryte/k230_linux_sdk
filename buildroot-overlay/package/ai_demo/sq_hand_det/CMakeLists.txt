@@ -3,7 +3,7 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "buildroot/toolchainfile.cmake")
     get_filename_component(CURRENT_DIR_NAME ${CMAKE_CURRENT_SOURCE_DIR} NAME)
     project(${CURRENT_DIR_NAME})
     set(src main.cc  hand_detection.cc)
-    include(../common/ai_demo_cml_common)
+    include(../common/ai_demo_app.cmake)
 else()
 
     set(src main.cc

@@ -3,7 +3,7 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "buildroot/toolchainfile.cmake")
     get_filename_component(CURRENT_DIR_NAME ${CMAKE_CURRENT_SOURCE_DIR} NAME)
     project(${CURRENT_DIR_NAME})
     set(src main.cc  person_detect.cc pulc.cc)
-    include(../common/ai_demo_cml_common)
+    include(../common/ai_demo_app.cmake)
 
     install(FILES ${AIDEMO_KMODEL_DIR}/person_attr_yolov5n.kmodel DESTINATION  /root/app/${PROJECT_NAME}/)
     install(FILES ${AIDEMO_KMODEL_DIR}/person_pulc.kmodel DESTINATION  /root/app/${PROJECT_NAME}/)
