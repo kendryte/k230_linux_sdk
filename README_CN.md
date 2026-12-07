@@ -2,8 +2,7 @@
 
 [English](README.md) | **中文**
 
-- 文档：<https://www.kendryte.com/zh/sdkResource/230linux>
-- CI 镜像：<https://download.kendryte.com/k230/release/linux_sdk_images/daily_build/>
+📦 [每日构建镜像](https://download.kendryte.com/k230/release/linux_sdk_images/daily_build/) | 📖 [SDK 文档](https://www.kendryte.com/zh/sdkResource/230linux) | 📘 [K230 芯片手册](https://www.kendryte.com/zh/resource/chip_manual) | 📐 [K230 参考设计](https://www.kendryte.com/zh/resource/reference_design)
 
 > 本文档以 `k230d_canmv_defconfig` 配置为例。如果你使用的是其他配置，请将 `k230d_canmv_defconfig` 替换为对应的名称。所有支持的配置可在 `buildroot-overlay/configs/` 目录下找到。
 

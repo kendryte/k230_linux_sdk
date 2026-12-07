@@ -217,13 +217,13 @@ json_str = u'''
             "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
         },
         "k230_canmv_lckfb_defconfig": {
-            "name": "庐山派 嘉立创k230",
+            "name": "嘉立创庐山派 k230",
             "description": "嘉立创,庐山派 K230,k230_canmv_lckfb",
             "image_url": "https://www.kendryte.com/api/post/attachment?id=832",
             "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
         },
         "k230d_canmv_lushanpi_lite_defconfig": {
-            "name": "庐山派Lite 嘉立创k230D,",
+            "name": "嘉立创庐山派Lite k230D",
             "description": "嘉立创庐山派Lite K230D CanMV开发板",
             "image_url": "https://wiki.lckfb.com/storage/html/k230-vs-k230d/%E7%AB%8B%E5%88%9B%C2%B7%E5%BA%90%E5%B1%B1%E6%B4%BELite-K230D-CanMV%E5%BC%80%E5%8F%91%E6%9D%BF-%E6%AD%A3%E9%9D%A2.png",
             "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }

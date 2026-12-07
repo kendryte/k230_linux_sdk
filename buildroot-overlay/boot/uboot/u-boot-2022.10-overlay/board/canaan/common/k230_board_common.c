@@ -509,8 +509,6 @@ enum k230_display k230_detect_display(void)
         return K230_DISPLAY_LCD;
 
     if (uclass_get_device_by_seq(UCLASS_I2C, CONFIG_K230_HDMI_LCD_I2C_BUS, &bus) == 0) {
-        if (dm_i2c_probe(bus, CONFIG_K230_LCD_I2C_DEV, 0, &chip) == 0)
-            return K230_DISPLAY_LCD;
         if (dm_i2c_probe(bus, CONFIG_K230_HDMI_I2C_DEV, 0, &chip) == 0)
             return K230_DISPLAY_HDMI;
     }
