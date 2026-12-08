@@ -1,6 +1,0 @@
-# Visual Studio Code
-.vscode
-
-interface/opencv/source/*.o
-src/source/common/*.o
-src/source/generic/*o
