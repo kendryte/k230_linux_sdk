@@ -1,11 +1,12 @@
 ################################################################################
 #
-# bcmdhd
+# aic8800_sdio
 #
 ################################################################################
 
-AIC8800_SDIO_SITE = $(realpath $(TOPDIR))"/package/aic8800_sdio/src"
-AIC8800_SDIO_SITE_METHOD = local
+AIC8800_SDIO_VERSION = 20250318
+AIC8800_SDIO_SITE = https://download.kendryte.com/k230/downloads/dl/aic8800_sdio/
+AIC8800_SDIO_SOURCE = aic8800_sdio-$(AIC8800_SDIO_VERSION).tar.gz
 AIC8800_SDIO_INSTALL_STAGING = YES
 AIC8800_SDIO_INSTALL_TARGET = YES
 AIC8800_SDIO_SUPPORTS_IN_SOURCE_BUILD = NO
