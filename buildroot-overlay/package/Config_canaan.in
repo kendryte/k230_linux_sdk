@@ -27,6 +27,7 @@ menu "canaan package"
 	source "package/smart_ipc/Config.in"
 	source "package/webrtc/Config.in"
 	source "package/camera_webrtc_demo/Config.in"
+	source "package/k230_assistant/Config.in"
 	source "package/audio_rec_play/Config.in"
 
 	source "package/vg_lite/Config.in"

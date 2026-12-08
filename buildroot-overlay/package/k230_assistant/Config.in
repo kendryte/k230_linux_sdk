@@ -1,0 +1,16 @@
+config BR2_PACKAGE_K230_ASSISTANT
+	bool "k230_assistant"
+	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_ALSA_LIB_PCM
+	select BR2_PACKAGE_CJSON
+	select BR2_PACKAGE_CJSON_UTILS
+	select BR2_PACKAGE_LIBCURL
+	select BR2_PACKAGE_OPUS
+	select BR2_PACKAGE_WEBRTC_AUDIO_PROCESSING
+	help
+	  Voice assistant application for K230: captures mic audio, applies
+	  AEC/NS/AGC via webrtc-audio-processing, encodes with Opus and talks
+	  to a cloud LLM over WebRTC (bundled libpeer) and HTTPS (libcurl).
+	  Reads its configuration from ./config.json or
+	  /etc/k230_assistant/config.json.
