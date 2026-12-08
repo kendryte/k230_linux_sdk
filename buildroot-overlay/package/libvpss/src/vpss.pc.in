@@ -1,0 +1,10 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: libvpss
+Description: K230 video processing sub-system (DW200/VSE scale engine)
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -lvpss
+Cflags: -I${includedir}

@@ -1,0 +1,14 @@
+config BR2_PACKAGE_LIBVPSS
+	bool "libvpss (K230 缩放引擎封装库)"
+	help
+	  K230 缩放引擎（DW200/VSE，/dev/dw200）封装库。
+
+	  一帧进、最多三帧出，每一路有各自的裁剪、尺寸和像素
+	  格式，正好是"解一路码流，同时喂显示、AI、录像"的形状。
+
+	  对外只给 kd_vpss_grp / kd_vpss_chn 两层接口：
+	  通道按 SCALE（硬件缩放）或 PASS（直接引用原帧，
+	  录像这种要全分辨率的用）配置，帧内存一律由调用方
+	  以 dmabuf 传入，库自己不分配任何一块图像内存。
+
+	  纯 C、零第三方依赖，不链接 ffmpeg。

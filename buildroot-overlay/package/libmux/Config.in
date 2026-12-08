@@ -1,0 +1,23 @@
+config BR2_PACKAGE_LIBMUX
+	bool "k230 libmux (MP4 / fMP4 / TS muxer and demuxer)"
+	depends on BR2_RISCV_64
+	select BR2_PACKAGE_MEDIA_SERVER
+	help
+	  One library for reading and writing the three containers the
+	  board cares about - MP4, fragmented MP4 and MPEG-TS - over
+	  ireader/media-server's libmov, libmpeg and libflv. Plain C,
+	  no dependencies, does not link ffmpeg.
+
+	  What the wrapper adds over calling those libraries directly:
+
+	    - everything is Annex B on the outside, so a caller never
+	      has to know whether it opened an mp4 (length prefixes)
+	      or a transport stream (start codes);
+	    - timestamps are microseconds everywhere, with pts and dts
+	      reported separately so B frames survive;
+	    - the demuxer pulls instead of calling back, which is what
+	      a polling decode loop needs;
+	    - the container is worked out from the file itself.
+
+	  Used by edge_ai_box_demo to play from a file instead of a
+	  network stream.

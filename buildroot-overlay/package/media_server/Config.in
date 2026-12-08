@@ -1,0 +1,20 @@
+config BR2_PACKAGE_MEDIA_SERVER
+	bool "media-server container libraries (libmov/libmpeg/libflv)"
+	depends on BR2_RISCV_64
+	help
+	  The container half of libmux: three sub-libraries of
+	  ireader/media-server, built as one static archive and
+	  installed to staging only.
+
+	    libmov    MP4 and fragmented MP4, read and write
+	    libmpeg   MPEG-TS, read and write
+	    libflv    Annex B <-> length prefix, avcC / hvcC
+
+	  Nothing else from that repository is built. Those three
+	  depend on nothing but libc, which is what makes them usable
+	  here - the RTSP and RTMP stacks in the same repository are
+	  not, and this board gets RTSP from live555 anyway.
+
+	  Normally selected by libmux rather than chosen directly.
+
+	  https://github.com/ireader/media-server
