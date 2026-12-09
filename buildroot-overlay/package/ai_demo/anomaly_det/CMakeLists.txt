@@ -4,6 +4,8 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "buildroot/toolchainfile.cmake")
     project(${CURRENT_DIR_NAME})
     set(src main.cc  anomaly_det.cc)
     include(../common/ai_demo_app.cmake)
+    # Eigen 头文件来自 buildroot eigen 包
+    include_directories(${CMAKE_SYSROOT}/usr/include/eigen3)
     install(FILES ${AIDEMO_KMODEL_DIR}/anomaly_det.kmodel DESTINATION  /root/app/${PROJECT_NAME}/)
     install(FILES ${AIDEMO_IMAGES_DIR}/000.png DESTINATION  /root/app/${PROJECT_NAME}/)
     install(FILES ${AIDEMO_UTILS_DIR}/memory.bin DESTINATION  /root/app/${PROJECT_NAME}/)

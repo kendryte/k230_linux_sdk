@@ -17,6 +17,8 @@ include_directories(${CMAKE_SYSROOT}/usr/include/libdrm)
 include_directories(${CMAKE_SYSROOT}/usr/include/freetype2)
 include_directories(${CMAKE_SYSROOT}/usr/include/alsa)
 include_directories(${CMAKE_SYSROOT}/usr/include/opencv4)
+# Eigen 头文件来自 buildroot eigen 包（anomaly_det/bytetrack 手动编译用）
+include_directories(${CMAKE_SYSROOT}/usr/include/eigen3)
 
 
 # 定义要排除的目录列表
