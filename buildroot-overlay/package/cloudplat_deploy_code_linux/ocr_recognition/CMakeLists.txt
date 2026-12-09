@@ -30,8 +30,7 @@ include_directories(
 # ========== 添加链接库目录 ==========
 target_link_directories(${bin} PRIVATE
     ${usr_root}/lib
-    /opt/toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V3.0.2/sysroot/usr/lib64/lp64d
-    /opt/toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V3.0.2/sysroot/
+    ${CLOUDPLAT_LINK_DIRS}
 )
 
 target_link_libraries(${bin}
@@ -56,4 +55,6 @@ target_link_libraries(${bin}
     -Wl,--end-group
 )
 
-install(TARGETS ${bin} DESTINATION bin)
+if(NOT CMAKE_TOOLCHAIN_FILE MATCHES "buildroot")
+    install(TARGETS ${bin} DESTINATION bin)
+endif()

@@ -30,4 +30,30 @@ fi
 
 cp -r utils/* ${k230_bin}
 
+# kmodel/test.jpg are externalized (not tracked in git, see yolo.mk);
+# pull them from the local dl/ cache (downloading if needed) so this
+# script's output is complete
+model_tarball_name=$(grep -oP 'YOLO_DATA_TARBALL\s*=\s*\K\S+' yolo.mk)
+model_tarball="${SDK_ROOT}/dl/yolo/${model_tarball_name}"
+model_url="https://download.kendryte.com/k230/downloads/dl/yolo/${model_tarball_name}"
+
+if [ ! -f "${model_tarball}" ]; then
+      echo "downloading ${model_tarball_name} from ${model_url}"
+      mkdir -p "$(dirname "${model_tarball}")"
+      curl -fL -o "${model_tarball}.tmp" "${model_url}" && mv "${model_tarball}.tmp" "${model_tarball}"
+fi
+
+if [ -f "${model_tarball}" ]; then
+      expected_sha=$(grep "${model_tarball_name}" yolo.hash | awk '{print $2}')
+      actual_sha=$(sha256sum "${model_tarball}" | awk '{print $1}')
+      if [ "${actual_sha}" != "${expected_sha}" ]; then
+            echo "error: sha256 mismatch for ${model_tarball}, removing" >&2
+            rm -f "${model_tarball}"
+      else
+            tar -xf "${model_tarball}" -C ${k230_bin}
+      fi
+else
+      echo "warning: ${model_tarball} not found, kmodel/test.jpg missing from ${k230_bin}"
+fi
+
 rm -rf out

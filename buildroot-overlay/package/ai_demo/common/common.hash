@@ -1,2 +1,2 @@
-sha256 ec97b61b7a7482af0373ab87ac73d7b5bbdf7540c2571fee0d3c9d54d1f4e40a  kmodel_v2.10.0.tgz
-sha256 1a74f254112e34cb66df9644e7aeeeb80627cbf345239faa1bb9f1131c7ecb63  kmodel_v2.11.0.tgz
+# Locally computed:
+sha256  3803dd17ed511a5402b52a66eeb52be83fdf68f22538f15e517d8fd5fa0306e4  kmodel_v2.11.0_min.tgz

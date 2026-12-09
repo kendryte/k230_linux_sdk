@@ -30,4 +30,12 @@ fi
 
 cp -r utils/* ${k230_bin}
 
+# kmodel 不随源码携带（见 face_detect.mk），从 buildroot 的 common 构建目录取
+common_model="${SDK_ROOT}/output/$(cat ${SDK_ROOT}/.last_conf | cut -d= -f2)/build/common/kmodel/ai_poc/kmodel/face_detection_320.kmodel"
+if [ -f "${common_model}" ]; then
+      cp ${common_model} ${k230_bin}
+else
+      echo "warning: ${common_model} not found, kmodel missing from ${k230_bin}"
+fi
+
 rm -rf out

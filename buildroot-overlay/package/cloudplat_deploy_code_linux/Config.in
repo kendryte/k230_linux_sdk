@@ -1,0 +1,10 @@
+config BR2_PACKAGE_CLOUDPLAT_DEPLOY_CODE_LINUX
+	bool "cloudplat deploy code linux"
+	select BR2_PACKAGE_DISPLAY
+	select BR2_PACKAGE_GSL_LITE
+	select BR2_PACKAGE_LIBMMZ
+	select BR2_PACKAGE_OPENCV4
+	help
+		Online training platform model deploy tool for K230
+		(classification/detection/segmentation/OCR/metric learning/
+		multilabel classification, 8 tasks).

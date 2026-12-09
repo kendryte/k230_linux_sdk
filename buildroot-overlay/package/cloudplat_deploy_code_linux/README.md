@@ -23,63 +23,51 @@ cloudplat_deploy_code_linux
 ├── ocr
 ├── metric_learning
 ├── multilabel_classification
-├── utils
-│    │- SourceHanSansSC-Normal-Min.ttf # 字体文件
 ├── CMakeLists.txt
 └── build.sh
 ```
 
+结果绘制所需的中文字体（`SourceHanSansSC-Normal-Min.ttf`）不随源码携带，由 `common` 数据包（`kmodel_v<ver>_min.tgz`）提供，buildroot 构建时自动安装到程序目录。
+
 ## 4. 编译说明
 
-### 4.1 环境搭建并编译固件
+### 4.1 buildroot 方式（推荐）
 
-使用如下命令搭建linux_sdk环境，并完成对应开发板的固件编译：
+在 defconfig（或 `make menuconfig` 的 `canaan package -> AI` 菜单）中使能
+`BR2_PACKAGE_CLOUDPLAT_DEPLOY_CODE_LINUX` 后按正常流程编译固件即可；也可以单独编译本包：
 
 ```shell
-#下载k230_linux_sdk
-git clone https://github.com/kendryte/k230_linux_sdk.git
+# 单独编译（产物在 output/<板级配置>/per-package/cloudplat_deploy_code_linux/target/root/app/cloudplat_deploy_code_linux/）
+make cloudplat_deploy_code_linux
 
-#下载编译工具链
-wget https://download.kendryte.com/k230/downloads/dl/gcc/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V3.0.2-20250410.tar.gz
-
-# 解压工具链到/opt/toolchain
-mkdir -p /opt/toolchain;
-tar -zxvf Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V3.0.2-20250410.tar.gz -C /opt/toolchain;
-
-#安装依赖
-apt-get install -y   git sed make binutils build-essential diffutils gcc  g++ bash patch gzip \
-        bzip2 perl  tar cpio unzip rsync file  bc findutils wget  libncurses-dev python3  \
-        libssl-dev gawk cmake bison flex  bash-completion parted curl
-
-# 选择对应的开发板配置文件，编译固件
-make CONF=k230_canmv_lckfb_defconfig  BR2_PRIMARY_SITE=https://download.kendryte.com/k230/downloads/dl/
+# 修改源码后增量编译
+make cloudplat_deploy_code_linux-rebuild
 ```
 
-固件编译成功后，将固件烧录到开发板上。
+固件里 8 个任务的 `elf` 与中文字体位于开发板 `/root/app/cloudplat_deploy_code_linux/` 目录。
 
-### 4.2 编译源码
+### 4.2 手动编译（build.sh 方式）
 
-进入`k230_linux_sdk/buildroot-overlay/package/`目录，**编译源码**：
+不依赖镜像数据包，直接编译源码：
 
 ```shell
 # 进入目录
-cd cloudplat_deploy_code_linux
+cd buildroot-overlay/package/cloudplat_deploy_code_linux
 
-# 编译文件,会在k230_bin目录下得到所有的任务编译elf文件
+# 编译文件，会在 k230_bin 目录下得到所有任务的 elf 文件
 ./build.sh
 
-# 如果只想编译某一个任务的部署文件，可以使用./build.sh <任务名>
+# 如果只想编译某一个任务的部署文件，可以使用 ./build.sh <任务名>
 ./build.sh classification
 ./build.sh detection
 ...
-
 ```
 
-编译产物在 `k230_bin` 目录下。
+编译产物在 `k230_bin` 目录下。注意：中文字体不在源码树中，若手动编译的产物需要绘制中文标签，请从镜像数据包（`kmodel_v<ver>_min.tgz` 内 `kmodel/ai_poc/utils/`）或已构建的 `output/<配置>/build/common/kmodel/ai_poc/utils/` 中获取字体，与 elf 放同一目录。
 
-### 4.3 上板部署
+## 5. 上板部署
 
-将得到的`elf文件`、字体文件和勘智训练平台得到的`kmodel`、`deploy_config.json`以及测试图片拷贝到开发板上的某一目录中，运行命令：
+将得到的`elf文件`、中文字体和勘智训练平台得到的`kmodel`、`deploy_config.json`以及测试图片拷贝到开发板上的某一目录中，运行命令（elf 与字体需在同一目录）：
 
 ```shell
 # 分类-视频推理，输入`q`回车退出视频推理
@@ -122,8 +110,8 @@ cd cloudplat_deploy_code_linux
 ./metric_learning.elf deploy_config.json test.jpg 0
 
 # 多标签分类-视频推理，输入`q`回车退出视频推理
-./multilabel_classification.elf deploy_config.json None 0
+./multilabel_cls.elf deploy_config.json None 0
 
 # 多标签分类-图片推理
-./multilabel_classification.elf deploy_config.json test.jpg 0
+./multilabel_cls.elf deploy_config.json test.jpg 0
 ```
