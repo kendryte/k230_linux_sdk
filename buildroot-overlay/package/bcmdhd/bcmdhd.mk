@@ -4,8 +4,9 @@
 #
 ################################################################################
 
-BCMDHD_SITE = $(realpath $(TOPDIR))"/package/bcmdhd"
-BCMDHD_SITE_METHOD = local
+BCMDHD_VERSION = 20260121
+BCMDHD_SITE = https://download.kendryte.com/k230/downloads/dl/bcmdhd
+BCMDHD_SOURCE = bcmdhd-$(BCMDHD_VERSION).tar.gz
 BCMDHD_INSTALL_STAGING = YES
 BCMDHD_INSTALL_TARGET = YES
 BCMDHD_SUPPORTS_IN_SOURCE_BUILD = NO
