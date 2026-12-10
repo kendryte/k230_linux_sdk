@@ -494,28 +494,144 @@ void wifi_gpio_rst(int gpio)
 #endif
 
 /*
- * Which display is attached.  The LCD panel is a plug-in module whose
- * ft5x06 touch controller at 0x38 only ACKs when the module is attached;
- * the lt9611 HDMI bridge at 0x3b carries no cable state but its presence
- * proves an HDMI output exists at all.  LCD attached -> LCD; LCD absent
- * but bridge present -> HDMI (the only attached display); anything else
- * defaults to LCD.  The env var "display=lcd|hdmi" overrides probing.
+ * Pulse the lt9611 reset line the same way the kernel's lt9611_reset()
+ * does, so HPD is sampled from a freshly reset chip.  The pin comes from
+ * the lt9611 "reset-gpios" in the kernel dtb, since it differs per board
+ * (gpio0 22/24, gpio1 10, ...).  A missing/odd property skips the reset.
  */
-enum k230_display k230_detect_display(void)
+static void k230_lt9611_reset(const void *blob)
+{
+    const fdt32_t *cell, *reg;
+    int node, ctrl, len, na, pin;
+    char on, off;
+    u64 base;
+
+    node = fdt_node_offset_by_compatible(blob, -1, "lontium,lt9611");
+    cell = node < 0 ? NULL : fdt_getprop(blob, node, "reset-gpios", &len);
+    if (!cell || len < 3 * sizeof(*cell)) {
+        printf("display: lt9611 reset-gpios not found, skip reset\n");
+        return;
+    }
+
+    /* phandle -> gpioN_ports -> gpio@... controller, whose reg picks the bank */
+    ctrl = fdt_node_offset_by_phandle(blob, fdt32_to_cpu(cell[0]));
+    ctrl = ctrl < 0 ? ctrl : fdt_parent_offset(blob, ctrl);
+    na = ctrl < 0 ? -1 : fdt_address_cells(blob, fdt_parent_offset(blob, ctrl));
+    reg = ctrl < 0 ? NULL : fdt_getprop(blob, ctrl, "reg", &len);
+    if (!reg || na < 1 || len < na * sizeof(*reg)) {
+        printf("display: lt9611 reset gpio controller unknown, skip reset\n");
+        return;
+    }
+    base = fdt_read_number(reg, na);
+    pin = fdt32_to_cpu(cell[1]) + (base == GPIO_BASE_ADDR1 ? 32 : 0);
+    on = !(fdt32_to_cpu(cell[2]) & 1);     /* GPIO_ACTIVE_LOW flips it */
+    off = !on;
+
+    printf("display: lt9611 reset gpio%d (iomux 0x%08x)\n", pin,
+           readl((void *)(u64)(IOMUX_BASE_ADDR + pin * 4)));
+
+    /* set the level before switching to output: k230_gpio('o', value) clobbers DR */
+    k230_gpio('s', pin, &on);
+    k230_gpio('o', pin, NULL);
+    mdelay(20);
+    k230_gpio('s', pin, &off);
+    mdelay(20);
+    k230_gpio('s', pin, &on);
+    mdelay(100);
+}
+
+/* lt9611 registers are 16-bit "page:offset" addresses, page selected via 0xff */
+static int k230_lt9611_write(struct udevice *chip, u16 reg, u8 val)
+{
+    int ret = dm_i2c_reg_write(chip, 0xff, reg >> 8);
+
+    if (!ret)
+        ret = dm_i2c_reg_write(chip, reg & 0xff, val);
+    if (ret)
+        printf("display: lt9611 write 0x%04x failed %d\n", reg, ret);
+    return ret;
+}
+
+static int k230_lt9611_read(struct udevice *chip, u16 reg)
+{
+    int ret = dm_i2c_reg_write(chip, 0xff, reg >> 8);
+
+    if (!ret)
+        ret = dm_i2c_reg_read(chip, reg & 0xff);
+    if (ret < 0)
+        printf("display: lt9611 read 0x%04x failed %d\n", reg, ret);
+    return ret;
+}
+
+/*
+ * lt9611 HPD state: reg 0x825e, same bits the kernel driver's
+ * lt9611_connector_detect() tests.  A freshly reset chip needs the
+ * kernel's register-access enable (0x80ee, see lt9611_read_device_rev())
+ * plus the xtal clock / hpd setup from lt9611_power_on() before HPD
+ * reads back valid.  The kernel resets the chip again on probe, so
+ * nothing written here leaks into Linux.
+ */
+static bool k230_lt9611_hpd(struct udevice *chip)
+{
+    int val;
+
+    if (k230_lt9611_write(chip, 0x80ee, 0x01))
+        return false;
+    printf("display: lt9611 chip id %02x %02x\n",
+           k230_lt9611_read(chip, 0x8000), k230_lt9611_read(chip, 0x8001));
+    printf("display: lt9611 0x825e=0x%02x before init\n",
+           k230_lt9611_read(chip, 0x825e));
+
+    if (k230_lt9611_write(chip, 0x8101, 0x18) ||   /* sel xtal clock */
+        k230_lt9611_write(chip, 0x8258, 0x0a) ||   /* hpd irq */
+        k230_lt9611_write(chip, 0x8259, 0x00))     /* hpd debounce width */
+        return false;
+    mdelay(20);
+
+    val = k230_lt9611_read(chip, 0x825e);
+    if (val < 0)
+        return false;
+    printf("display: lt9611 0x825e=0x%02x hpd=%d\n", val,
+           !!(val & (BIT(2) | BIT(0))));
+    return val & (BIT(2) | BIT(0));
+}
+
+/*
+ * Which display to use.  The LCD panel is a plug-in module whose
+ * ft5x06 touch controller at 0x38 only ACKs when the module is attached;
+ * the lt9611 HDMI bridge at 0x3b reports the cable via its HPD register.
+ * HDMI cable plugged -> HDMI (wins even with the LCD attached); else LCD
+ * attached -> LCD; else bridge present -> HDMI (the only display there
+ * is, cable may come later); anything else defaults to LCD.  The env var
+ * "display=lcd|hdmi" overrides probing.
+ */
+enum k230_display k230_detect_display(const void *blob)
 {
     struct udevice *bus, *chip;
     const char *force = env_get("display");
+    bool bridge, lcd;
 
     if (force && !strcmp(force, "hdmi"))
         return K230_DISPLAY_HDMI;
     if (force && !strcmp(force, "lcd"))
         return K230_DISPLAY_LCD;
 
-    if (uclass_get_device_by_seq(UCLASS_I2C, CONFIG_K230_HDMI_LCD_I2C_BUS, &bus) != 0)
+    if (uclass_get_device_by_seq(UCLASS_I2C, CONFIG_K230_HDMI_LCD_I2C_BUS, &bus) != 0) {
+        printf("display: i2c%d not available\n", CONFIG_K230_HDMI_LCD_I2C_BUS);
         return K230_DISPLAY_LCD;
-    if (dm_i2c_probe(bus, CONFIG_K230_LCD_I2C_DEV, 0, &chip) == 0)
+    }
+    k230_lt9611_reset(blob);
+    bridge = dm_i2c_probe(bus, CONFIG_K230_HDMI_I2C_DEV, 0, &chip) == 0;
+    printf("display: lt9611@0x%x %s\n", CONFIG_K230_HDMI_I2C_DEV,
+           bridge ? "present" : "absent");
+    if (bridge && k230_lt9611_hpd(chip))
+        return K230_DISPLAY_HDMI;
+    lcd = dm_i2c_probe(bus, CONFIG_K230_LCD_I2C_DEV, 0, &chip) == 0;
+    printf("display: lcd touch@0x%x %s\n", CONFIG_K230_LCD_I2C_DEV,
+           lcd ? "present" : "absent");
+    if (lcd)
         return K230_DISPLAY_LCD;
-    if (dm_i2c_probe(bus, CONFIG_K230_HDMI_I2C_DEV, 0, &chip) == 0)
+    if (bridge)
         return K230_DISPLAY_HDMI;
     return K230_DISPLAY_LCD;
 }
@@ -582,7 +698,7 @@ int k230_fdt_fixup_display(void *blob)
         fdt_node_offset_by_compatible(blob, -1, "lontium,lt9611") < 0)
         return 0;
 
-    if (k230_detect_display() == K230_DISPLAY_LCD) {
+    if (k230_detect_display(blob) == K230_DISPLAY_LCD) {
         printf("display: lcd\n");
         k230_fdt_del_compatible(blob, "lontium,lt9611");
         k230_fdt_del_compatible(blob, "hdmi-connector");
