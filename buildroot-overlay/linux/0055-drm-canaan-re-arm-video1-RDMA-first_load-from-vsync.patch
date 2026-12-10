@@ -1,0 +1,93 @@
+diff --git a/drivers/gpu/drm/canaan/canaan_vo.c b/drivers/gpu/drm/canaan/canaan_vo.c
+index 940434f..a3fb950 100644
+--- a/drivers/gpu/drm/canaan/canaan_vo.c
++++ b/drivers/gpu/drm/canaan/canaan_vo.c
+@@ -480,9 +480,18 @@ void canaan_vo_update_plane(struct canaan_vo *vo,
+ 	if ((vo->canaan_plane[0]->id == canaan_plane->id) ||
+ 		(vo->canaan_plane[5]->id == canaan_plane->id))
+ 		canaan_vo_update_video(vo, canaan_plane, adj_mode);
+-	else if (vo->canaan_plane[6]->id == canaan_plane->id)
++	else if (vo->canaan_plane[6]->id == canaan_plane->id) {
+ 		canaan_vo_update_layer1(vo, canaan_plane, adj_mode);
+-	else
++		/*
++		 * Mark the layer active and enable IRQ0 only after its config is fully
++		 * written, so the first handler-driven first_load re-arm never latches a
++		 * half-written config.  IRQ0 may have no vblank subscriber of its own;
++		 * the handler re-arms first_load every frame while rdma_active is set.
++		 */
++		atomic_set(&vo->rdma_active, 1);
++		canaan_vo_write(vo, VO_DISP_IRQ0_CTL,
++				canaan_vo_read(vo, VO_DISP_IRQ0_CTL) | (1 << 20));
++	} else
+ 		canaan_vo_update_osd(vo, canaan_plane, adj_mode);
+ }
+ 
+@@ -498,6 +507,9 @@ void canaan_vo_disable_plane(struct canaan_vo *vo,
+ 		reg = readl(vo->reg_base + 0xA3c);
+ 		reg = (reg & ~(BIT_MASK(16))) | (0 << 16);
+ 		writel(reg, vo->reg_base + 0xA3c);
++		atomic_set(&vo->rdma_active, 0);
++		if (!atomic_read(&vo->vsync_enabled))
++			canaan_vo_write(vo, VO_DISP_IRQ0_CTL, 0x0);
+ 	}
+ 
+ 	disp_en = readl(vo->reg_base + VO_DISP_ENABLE);
+@@ -548,6 +560,10 @@ static irqreturn_t canaan_vo_irq_handler(int irq, void *dev_id)
+ 
+ 	/* IRQ0 = vsync (frame start, line 0): arm the VFP vblank timer. */
+ 	if (status & BIT(0)) {
++		/* Re-arm video1/RDMA first_load (hw clears it every frame_rst). */
++		if (atomic_read(&vo->rdma_active))
++			canaan_vo_write(vo, VO_REG_LOAD_CTL, 0x11);
++
+ 		if (vo->vfp_delay_ns) {
+ 			/*
+ 			 * The base is already in HW (written in the commit), so
+@@ -594,13 +610,9 @@ void canaan_vo_disable_vblank(struct canaan_vo *vo)
+ {
+ 	atomic_set(&vo->vsync_enabled, 0);
+ 
+-	/*
+-	 * The base is written in the commit, so IRQ0 / the VFP timer are only
+-	 * needed to report the vblank.  With no subscriber, turn IRQ0 off so the
+-	 * CPU can reach idle instead of taking a hardirq every frame;
+-	 * enable_vblank re-arms it.
+-	 */
+-	canaan_vo_write(vo, VO_DISP_IRQ0_CTL, 0x0);
++	/* Keep IRQ0 on while video1/RDMA is active (needs per-frame first_load). */
++	if (!atomic_read(&vo->rdma_active))
++		canaan_vo_write(vo, VO_DISP_IRQ0_CTL, 0x0);
+ }
+ 
+ static void canaan_vo_init(struct canaan_vo *vo)
+@@ -804,13 +816,10 @@ void canaan_vo_enable_crtc(struct canaan_vo *vo,
+ 	canaan_vo_write(vo, VO_DISP_BACKGROUND,
+ 			vo->background); // enalbe remap  0x77f8437
+ 
+-	/*
+-	 * IRQ0 (vsync) arms the VFP vblank timer.  The base is written in the
+-	 * commit, so IRQ0 is only needed to report the vblank: leave it off here
+-	 * and let enable_vblank turn it on for a subscriber (disable_vblank turns
+-	 * it back off) -- an unsubscribed CRTC then takes no empty hardirq every
+-	 * frame.  IRQ1 (2^n line) and IRQ2 (underrun) stay off.
+-	 */
++	/* Clean slate each modeset; update_plane re-sets it if a video1/RDMA plane is active. */
++	atomic_set(&vo->rdma_active, 0);
++
++	/* IRQ0 off here; enable_vblank turns it on, disable_vblank keeps it on while rdma_active. */
+ 	canaan_vo_write(vo, VO_DISP_IRQ0_CTL, 0x0);
+ 
+ 	// enable vo (first load)
+diff --git a/drivers/gpu/drm/canaan/canaan_vo.h b/drivers/gpu/drm/canaan/canaan_vo.h
+index b36fb92..ca89d0e 100644
+--- a/drivers/gpu/drm/canaan/canaan_vo.h
++++ b/drivers/gpu/drm/canaan/canaan_vo.h
+@@ -21,6 +21,7 @@ struct canaan_vo {
+ 	void __iomem *reg_base;
+ 	int irq;
+ 	atomic_t vsync_enabled;
++	atomic_t rdma_active;
+ 
+ 	struct canaan_crtc *canaan_crtc;
+ 	struct canaan_plane *canaan_plane[CANAAN_PLANE_NUMBER];
