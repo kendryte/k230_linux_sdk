@@ -494,9 +494,12 @@ void wifi_gpio_rst(int gpio)
 #endif
 
 /*
- * Which display is attached: LCD (st7701 panel + ft5x06 touch at 0x38) or
- * HDMI (lt9611 bridge at 0x3b), both on the same i2c bus.  The env var
- * "display=lcd|hdmi" overrides probing.  Falls back to LCD.
+ * Which display is attached.  The LCD panel is a plug-in module whose
+ * ft5x06 touch controller at 0x38 only ACKs when the module is attached;
+ * the lt9611 HDMI bridge at 0x3b carries no cable state but its presence
+ * proves an HDMI output exists at all.  LCD attached -> LCD; LCD absent
+ * but bridge present -> HDMI (the only attached display); anything else
+ * defaults to LCD.  The env var "display=lcd|hdmi" overrides probing.
  */
 enum k230_display k230_detect_display(void)
 {
@@ -508,10 +511,12 @@ enum k230_display k230_detect_display(void)
     if (force && !strcmp(force, "lcd"))
         return K230_DISPLAY_LCD;
 
-    if (uclass_get_device_by_seq(UCLASS_I2C, CONFIG_K230_HDMI_LCD_I2C_BUS, &bus) == 0) {
-        if (dm_i2c_probe(bus, CONFIG_K230_HDMI_I2C_DEV, 0, &chip) == 0)
-            return K230_DISPLAY_HDMI;
-    }
+    if (uclass_get_device_by_seq(UCLASS_I2C, CONFIG_K230_HDMI_LCD_I2C_BUS, &bus) != 0)
+        return K230_DISPLAY_LCD;
+    if (dm_i2c_probe(bus, CONFIG_K230_LCD_I2C_DEV, 0, &chip) == 0)
+        return K230_DISPLAY_LCD;
+    if (dm_i2c_probe(bus, CONFIG_K230_HDMI_I2C_DEV, 0, &chip) == 0)
+        return K230_DISPLAY_HDMI;
     return K230_DISPLAY_LCD;
 }
 
