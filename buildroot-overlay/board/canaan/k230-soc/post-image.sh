@@ -346,6 +346,136 @@ delet_large_file()
 	#python编译缓存,运行时会自动重新生成,不需要打包进rootfs
 	find "${TARGET_DIR}/usr/lib/python3.13" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
 }
+
+#NOR 只有12M给rootfs(ubifs),只保留能启动到shell的最小系统.
+#这里按目录/通配删大块,剩下没人引用的共享库由 nor_prune_unused_libs 自动清掉.
+NOR_PRUNE_LIST=(
+	"boot/*"
+	"root/app"
+	"usr/lib/python3.13" "usr/lib/libpython3*"
+	"usr/lib/perl5" "usr/bin/perl"
+	"lib/modules/*/kernel" "lib/modules/*/updates"
+	"etc/firmware" "etc/vvcam"
+
+	#--- 多媒体/AI/demo ---
+	"usr/bin/isp_media_server" "etc/init.d/S31canaan_isp"
+	"usr/bin/vo_init" "usr/bin/rtsp_display*" "usr/bin/audio_rec_play" "usr/bin/audio_demo" "usr/bin/aserver"
+	"usr/bin/ffmpeg" "usr/bin/mvx_*" "usr/bin/cec-*" "usr/bin/v4l2-*" "usr/sbin/v4l2-dbg" "usr/bin/rds-ctl"
+	"usr/bin/ir-keytable" "usr/bin/audio.pcm" "usr/bin/radix2-*" "usr/bin/sqlite3" "usr/bin/pcre2*"
+
+	#--- openssh(用串口/telnet),adb/mtp,目标板上的 mkfs.ubifs:这些是 libcrypto 的唯一用户 ---
+	"usr/bin/ssh*" "usr/bin/scp" "usr/bin/sftp" "usr/sbin/sshd" "usr/libexec/ssh*" "usr/libexec/sshd*"
+	"usr/libexec/sftp-server" "etc/ssh" "etc/init.d/S50sshd"
+	"usr/bin/adbd" "usr/sbin/umtprd" "etc/init.d/S41adb_mtp"
+	"usr/sbin/mkfs.ubifs"
+	"usr/lib/ossl-modules" "usr/lib/engines-3"
+
+	#--- glib 命令行工具 ---
+	"usr/bin/gapplication" "usr/bin/gdbus" "usr/bin/gio" "usr/bin/gio-querymodules"
+	"usr/bin/gresource" "usr/bin/gsettings" "usr/bin/gi-*" "usr/lib/girepository-1.0"
+
+	#--- usr/share 里只保留 udhcpc 脚本等小东西 ---
+	"usr/share/alsa" "usr/share/ffmpeg" "usr/share/gettext" "usr/share/glib-2.0" "usr/share/licenses"
+	"usr/share/locale" "usr/share/openal" "usr/share/opencv4"
+)
+
+#glibc/libgcc 运行时(含 dlopen 的 nss 等)不参与裁剪
+NOR_KEEP_LIB_RE='^(ld-linux|libc[-.]|libm[-.]|libdl[-.]|librt[-.]|libpthread[-.]|libresolv[-.]|libnss_|libnsl[-.]|libanl[-.]|libutil[-.]|libcrypt-|libcrypt\.so\.1|libthread_db|libgcc_s)'
+
+_nor_is_elf()
+{
+	[ "$(head -c4 "$1" 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]
+}
+
+_nor_needed()
+{
+	${NOR_READELF} -d "$1" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'
+}
+
+#在 /lib /usr/lib 里找 soname,输出真实路径
+_nor_find_lib()
+{
+	local d
+	for d in "${TARGET_DIR}/lib" "${TARGET_DIR}/usr/lib"; do
+		if [ -e "$d/$1" ]; then
+			realpath "$d/$1"
+			return 0
+		fi
+	done
+	return 1
+}
+
+#1. 删掉依赖库已被删、无法运行的 ELF(循环,删一个库可能连带别的);
+#2. /lib /usr/lib 下的共享库(glibc 除外)如果没有任何剩余 ELF 通过 NEEDED 引用,删掉.
+nor_prune_unused_libs()
+{
+	local f n real d changed=1
+	local -A is_cand=() keep=()
+	local elfs=() cands=() queue=()
+
+	NOR_READELF=$(ls ${HOST_DIR}/bin/*-readelf 2>/dev/null | head -1)
+	[ -n "${NOR_READELF}" ] || NOR_READELF=readelf
+
+	while IFS= read -r -d '' f; do
+		_nor_is_elf "$f" && elfs+=("$f")
+	done < <(find "${TARGET_DIR}" -xdev -type f -print0)
+
+	while [ ${changed} = 1 ]; do
+		changed=0
+		for f in "${elfs[@]}"; do
+			[ -e "$f" ] || continue
+			for n in $(_nor_needed "$f"); do
+				if ! _nor_find_lib "$n" >/dev/null; then
+					echo "nor prune: ${f#${TARGET_DIR}/} (needs missing $n)"
+					rm -f "$f"; changed=1; break
+				fi
+			done
+		done
+	done
+
+	for f in "${elfs[@]}"; do
+		[ -e "$f" ] || continue
+		d=$(dirname "$f")
+		[ "$d" = "${TARGET_DIR}/lib" ] || [ "$d" = "${TARGET_DIR}/usr/lib" ] || continue
+		case "$(basename "$f")" in *.so*) ;; *) continue;; esac
+		basename "$f" | grep -Eq "${NOR_KEEP_LIB_RE}" && continue
+		is_cand["$f"]=1; cands+=("$f")
+	done
+
+	for f in "${elfs[@]}"; do
+		[ -e "$f" ] && [ -z "${is_cand[$f]}" ] && queue+=("$f")
+	done
+	while [ ${#queue[@]} -gt 0 ]; do
+		f="${queue[-1]}"; unset 'queue[-1]'
+		for n in $(_nor_needed "$f"); do
+			real=$(_nor_find_lib "$n") || continue
+			if [ -n "${is_cand[$real]}" ] && [ -z "${keep[$real]}" ]; then
+				keep["$real"]=1; queue+=("$real")
+			fi
+		done
+	done
+
+	for f in "${cands[@]}"; do
+		[ -n "${keep[$f]}" ] || rm -f "$f"
+	done
+	find "${TARGET_DIR}/lib" "${TARGET_DIR}/usr/lib" -maxdepth 1 -xtype l -delete
+}
+
+nor_rootfs_prune()
+{
+	local p
+	[ -n "${TARGET_DIR}" ] && [ -d "${TARGET_DIR}/usr" ] || { echo "bad TARGET_DIR"; return 1; }
+
+	delet_large_file
+	for p in "${NOR_PRUNE_LIST[@]}"; do
+		rm -rf ${TARGET_DIR}/${p}
+	done
+
+	#NOR 上 u-boot env 在 mtd2(nand 是 mtd4)
+	sed -i 's#/dev/mtd4 #/dev/mtd2 #' ${TARGET_DIR}/etc/init.d/S00resizemmc
+
+	nor_prune_unused_libs
+}
 gen_sys_img()
 {
 	rm -rf ${BINARIES_DIR}/*.img.gz  ${BINARIES_DIR}/sysimage*.img;
@@ -365,15 +495,13 @@ gen_sys_img()
 
 	fi
 
-	# if grep -q "^BR2_CANAAN_GEN_SPI_NOR_IMG=y$" ${BR2_CONFIG}; then
-	# 	rm -rf ${BINARIES_DIR}/../target_bak; cp -r  ${TARGET_DIR}/ ${BINARIES_DIR}/../target_bak;
-	# 	rm -rf ${TARGET_DIR}/boot/*;
-	# 	delet_large_file
-	# 	#cp -r  ${BINARIES_DIR}/boot/*  ${TARGET_DIR}/boot/;
-	# 	gen_image ${GENIMAGE_CFG_NOR}  sysimage-spinor32m.img
-	# 	cp -r  ${TARGET_DIR}/ ${BINARIES_DIR}/../target_nor;
-	# 	rm -rf ${TARGET_DIR}; mv ${BINARIES_DIR}/../target_bak  ${TARGET_DIR};
-	# fi
+	if grep -q "^BR2_CANAAN_GEN_SPI_NOR_IMG=y$" ${BR2_CONFIG}; then
+		rm -rf ${BINARIES_DIR}/../target_bak; cp -a  ${TARGET_DIR}/ ${BINARIES_DIR}/../target_bak;
+		nor_rootfs_prune
+		gen_image ${GENIMAGE_CFG_NOR}  sysimage-spinor32m.img
+		cp -a  ${TARGET_DIR}/ ${BINARIES_DIR}/../target_nor;
+		rm -rf ${TARGET_DIR}; mv ${BINARIES_DIR}/../target_bak  ${TARGET_DIR};
+	fi
 }
 
 gen_uboot_bin

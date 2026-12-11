@@ -153,7 +153,6 @@ char *board_fdt_chosen_bootargs(void){
 static int k230_boot_decomp_to_load_addr(image_header_t *pUh, ulong des_len, ulong data , ulong *plen)
 {
     int ret = 0;
-    K230_dbg("imge: %s load to %x  compress =%x  src %lx len=%lx \n", image_get_name(pUh), image_get_load(pUh), image_get_comp(pUh), data, *plen);
 
     //设计要求必须gzip压缩，调试可以不压缩；
     if (image_get_comp(pUh) == IH_COMP_GZIP) {
@@ -236,7 +235,16 @@ static int k230_boot_linux_uimage(image_header_t *pUh)
         image_multi_getimg(pUh, 2, &dtb, &len);
         image_multi_getimg(pUh, 1, &rd, &rd_len);
         #ifdef USE_UBOOT_BOOTARGS
-        len = fdt_shrink_to_minimum((void*)dtb,0x100);
+        len = fdt_shrink_to_minimum((void*)dtb,0x400);
+        #if defined(CONFIG_OF_BOARD_SETUP) && !defined(CONFIG_SPL_BUILD)
+        /*
+         * this path bypasses bootm, so ft_board_setup() never runs here;
+         * call it directly (bd is unused by our ft_board_setup()) so any
+         * fixup added there in the future (memory, display, flash, ...)
+         * also applies to NOR/NAND boot, not just the flash one.
+         */
+        ft_board_setup((void*)dtb, NULL);
+        #endif
         ret = fdt_chosen((void*)dtb);
         #endif
         memmove((void*)OPENSBI_DTB_ADDR, (void *)dtb, len);

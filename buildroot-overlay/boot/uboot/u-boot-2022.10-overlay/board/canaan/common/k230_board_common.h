@@ -101,7 +101,7 @@ typedef enum _en___boot_type{
 
 #define UBOOT_SYS_IN_SPI_NOR_OFF    0x80000
 #define RTT_SYS_IN_SPI_NOR_OFF   CONFIG_SPI_NOR_RTTK_BASE
-#define LINUX_SYS_IN_SPI_NOR_OFF CONFIG_MEM_LINUX_SYS_BASE
+#define LINUX_SYS_IN_SPI_NOR_OFF CONFIG_SPI_NOR_LK_BASE
 
 #define UBOOT_SYS_IN_SPI_NAND_OFF 0x100000
 #define LINUX_SYS_IN_SPI_NAND_OFF 0x00400000
@@ -134,4 +134,5 @@ enum k230_display {
 };
 enum k230_display k230_detect_display(const void *blob);
 int k230_fdt_fixup_display(void *blob);
+int k230_fdt_fixup_flash(void *blob);
 #endif

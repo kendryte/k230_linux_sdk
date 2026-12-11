@@ -21,3 +21,5 @@ CONFIG_UBIFS_FS_ADVANCED_COMPR=y
 # SPARSEMEM_EXTREME allocates a 16MB mem_section root table sized by MAX_PHYSMEM_BITS=56
 CONFIG_FLATMEM_MANUAL=y
 CONFIG_K230_DW200_DRIVER=y
+# UBI on SPI NOR needs the 64KiB erase block the image is built for, not 4KiB
+# CONFIG_MTD_SPI_NOR_USE_4K_SECTORS is not set

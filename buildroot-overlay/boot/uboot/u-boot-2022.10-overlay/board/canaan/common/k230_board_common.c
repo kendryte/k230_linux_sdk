@@ -736,6 +736,39 @@ err:
     printf("display: hdmi fdt fixup failed\n");
     return -1;
 }
+
+/*
+ * NOR and NAND parts share the same chip select on spi0, so a kernel dtb
+ * may describe both.  Enable the one matching the boot medium and disable
+ * the other; for SD/eMMC boot keep whatever the dtb says.
+ */
+int k230_fdt_fixup_flash(void *blob)
+{
+    const char *on, *off;
+    int node, ret = 0;
+
+    if (g_bootmod == SYSCTL_BOOT_NORFLASH) {
+        on = "jedec,spi-nor";
+        off = "spi-nand";
+    } else if (g_bootmod == SYSCTL_BOOT_NANDFLASH) {
+        on = "spi-nand";
+        off = "jedec,spi-nor";
+    } else {
+        return 0;
+    }
+
+    /* setprop may move nodes, so look each one up right before use */
+    node = fdt_node_offset_by_compatible(blob, -1, off);
+    if (node >= 0)
+        ret |= fdt_status_disabled(blob, node);
+    node = fdt_node_offset_by_compatible(blob, -1, on);
+    if (node >= 0)
+        ret |= fdt_status_okay(blob, node);
+
+    if (ret)
+        printf("flash: fdt fixup failed\n");
+    return ret;
+}
 #endif
 
 __weak int ft_board_setup(void *blob, struct bd_info *bd)
@@ -753,6 +786,7 @@ __weak int ft_board_setup(void *blob, struct bd_info *bd)
 	fdt_fixup_memory(blob, (u64)base, (u64)size);
 #ifndef CONFIG_SPL_BUILD
     k230_fdt_fixup_display(blob);
+    k230_fdt_fixup_flash(blob);
 #endif
     return 0;
 }

@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Date: Thu, 10 Dec 2026 17:30:00 +0800
+Subject: [PATCH] mtd: spi-nor: gigadevice: add gd25lx256e with 64K erase fixup
+
+The EVB SPI NOR (GD25LX256E, 32MB) has no ID entry in the spi-nor
+table, so it probed as "spi-nor-generic" and relied on SFDP alone.
+The SFDP SMPT of this chip advertises the 4K sector erase as the only
+erase type that covers the whole device, so mtd->erasesize became 4K
+and UBI attached with 4K PEBs, which UBIFS cannot mount (needs >= 15K
+LEB).
+
+Add the flash with an explicit ID entry and a post_sfdp fixup that
+forces the 64K block erase as the uniform erase, matching u-boot and
+the image layout (64KiB PEBs).
+
+Signed-off-by: wangjianxin <wangjianxin@canaan-creative.com>
+---
+ drivers/mtd/spi-nor/gigadevice.c | 35 ++++++++++++++++++++++++++++++++
+ 1 file changed, 35 insertions(+)
+
+diff --git a/drivers/mtd/spi-nor/gigadevice.c b/drivers/mtd/spi-nor/gigadevice.c
+--- a/drivers/mtd/spi-nor/gigadevice.c
++++ b/drivers/mtd/spi-nor/gigadevice.c
+@@ -33,6 +33,31 @@
+ 	.post_bfpt = gd25q256_post_bfpt,
+ };
+ 
++/*
++ * The SFDP SMPT of the GD25LX256E advertises the 4K sector erase as the
++ * only erase type covering the whole device, so mtd->erasesize ends up
++ * 4K and UBI/UBIFS cannot use the device (UBIFS needs a >= 15K LEB).
++ * Force the 64K block erase as the uniform erase, matching u-boot and
++ * the NOR image layout.
++ */
++static int gd25lx256e_post_sfdp_fixups(struct spi_nor *nor)
++{
++	struct spi_nor_erase_map *map = &nor->params->erase_map;
++	int i;
++
++	for (i = SNOR_ERASE_TYPE_MAX - 1; i >= 0; i--) {
++		if (map->erase_type[i].size == 64 * 1024) {
++			map->uniform_erase_type = BIT(i);
++			break;
++		}
++	}
++	return 0;
++}
++
++static const struct spi_nor_fixups gd25lx256e_fixups = {
++	.post_sfdp = gd25lx256e_post_sfdp_fixups,
++};
++
+ static const struct flash_info gigadevice_nor_parts[] = {
+ 	{ "gd25q16", INFO(0xc84015, 0, 64 * 1024,  32)
+ 		FLAGS(SPI_NOR_HAS_LOCK | SPI_NOR_HAS_TB)
+@@ -67,6 +92,9 @@
+ 		FLAGS(SPI_NOR_HAS_LOCK | SPI_NOR_HAS_TB | SPI_NOR_TB_SR_BIT6)
+ 		FIXUP_FLAGS(SPI_NOR_4B_OPCODES)
+ 		.fixups = &gd25q256_fixups },
++	{ "gd25lx256e", INFO(0xc86819, 0, 64 * 1024, 512)
++		PARSE_SFDP
++		.fixups = &gd25lx256e_fixups },
+ };
+ 
+ const struct spi_nor_manufacturer spi_nor_gigadevice = {
+-- 
+2.34.1
+

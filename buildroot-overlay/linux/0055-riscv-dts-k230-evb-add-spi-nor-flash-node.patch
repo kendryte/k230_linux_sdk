@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Date: Thu, 10 Dec 2026 12:00:00 +0800
+Subject: [PATCH] riscv: dts: k230-evb: add SPI NOR flash node
+
+The EVB can be populated with a GD25LX256E (32MB OSPI NOR) instead of
+the SPI NAND on spi0 CS0. Describe it next to the NAND node with the
+NOR boot image layout (spl, uboot, env, opensbi+linux+dtb, rootfs UBI).
+
+The node is disabled by default so SD/NAND boards keep working
+unchanged; U-Boot enables it and disables the NAND node when the board
+boots from NOR.
+---
+ arch/riscv/boot/dts/canaan/k230-evb.dts | 42 +++++++++++++++++++++++++
+ 1 file changed, 42 insertions(+)
+
+diff --git a/arch/riscv/boot/dts/canaan/k230-evb.dts b/arch/riscv/boot/dts/canaan/k230-evb.dts
+--- a/arch/riscv/boot/dts/canaan/k230-evb.dts
++++ b/arch/riscv/boot/dts/canaan/k230-evb.dts
+@@ -187,4 +187,46 @@
+ 		};
+ 	};
+ 
++	/*
++	 * SPI NOR boot variant (GD25LX256E, 32MB) on the same chip select as
++	 * the NAND above.  Disabled by default; U-Boot enables this node and
++	 * disables the NAND one when the board boots from NOR.
++	 * Layout must match genimage_nor.cfg.
++	 */
++	spi_nor: flash@0 {
++		compatible = "jedec,spi-nor";
++		#address-cells = <1>;
++		#size-cells = <1>;
++		reg = <0>;
++		rx-sample-delay-ns = <5>;
++		spi-max-frequency = <50000000>;
++		status = "disabled";
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				reg = <0x0 0x80000>;
++				label = "spl";
++			};
++			partition@80000 {
++				reg = <0x80000 0x280000>;
++				label = "uboot";
++			};
++			partition@300000 {
++				reg = <0x300000 0x20000>;
++				label = "env";
++			};
++			partition@400000 {
++				reg = <0x400000 0xc00000>;
++				label = "linux";
++			};
++			partition@1000000 {
++				reg = <0x1000000 0x1000000>;
++				label = "rootfs";
++			};
++		};
++	};
+ };
+-- 
+2.34.1
+
