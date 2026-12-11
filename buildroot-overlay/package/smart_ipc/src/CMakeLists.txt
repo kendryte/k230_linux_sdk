@@ -23,6 +23,11 @@ pkg_check_modules(LIBDRM REQUIRED libdrm)
 #
 # osd2d.c drives the 2D engine over V4L2 for the burnt-in boxes.
 #
+# ai_dmabuf.c is a byte-for-byte copy of edge_ai_box_demo's, so the two can
+# still be diffed. It talks about the scale engine because that is where the
+# buffers come from there; here they come from the camera, and the ioctl it
+# wraps does not care which.
+#
 # Everything is listed here, including the AI and WebRTC sources. They used
 # to be added only when their libraries turned up, with the C code behind
 # #ifdefs. That is gone: Config.in selects every one of those packages, so
@@ -38,6 +43,7 @@ add_executable(smart_ipc
     webrtc_out.c
     webrtc/http_server.c
     ai_face.cpp
+    ai_dmabuf.c
     ai/ai_base.cc
     ai/face_detection.cc
     ai/anchors_320.cc

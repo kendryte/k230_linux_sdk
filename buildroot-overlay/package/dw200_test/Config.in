@@ -1,0 +1,6 @@
+config BR2_PACKAGE_DW200_TEST
+    bool "dw200_test"
+    select BR2_PACKAGE_LIBDRM
+    help
+      Register level test for the K230 DW200 video scale engine. Scales one
+      1920x1080 NV12 frame into three outputs at once and checks the result.

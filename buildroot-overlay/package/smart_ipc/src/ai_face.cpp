@@ -31,6 +31,7 @@
 #include <vector>
 
 #include <poll.h>
+#include <unistd.h>
 #include <linux/videodev2.h>
 
 /* The headers under ai/ are a verbatim copy of the face_detect package's, so
@@ -42,6 +43,7 @@
 #pragma GCC diagnostic pop
 
 extern "C" {
+#include "ai_dmabuf.h"
 #include "cam_capture.h"
 #include "thead.h"
 }
@@ -133,6 +135,111 @@ void ai_face_default_cfg(struct ai_face_cfg *cfg)
 }
 
 /*
+ * Where the KPU reads its frames from.
+ *
+ * One tensor per camera buffer, wrapped around the buffer where it lies, plus
+ * the one tensor of our own that the fallback copies into.
+ */
+struct ai_input {
+	int dev_fd; /* /dev/k230-ai2d, -1 when not open */
+	bool zero_copy; /* cleared for good by the first failure */
+	bool said; /* the one line saying which way it went */
+	std::vector<runtime_tensor> wrapped;
+	std::vector<char> imported; /* per buffer: wrapped[i] is usable */
+	runtime_tensor copy_tensor;
+	bool copy_ready;
+
+	ai_input() : dev_fd(-1), zero_copy(true), said(false), copy_ready(false)
+	{
+	}
+};
+
+/*
+ * The tensor holding this frame.
+ *
+ * The first time a buffer comes round it is imported into AI2D and wrapped
+ * where it lies, so from then on there is nothing to do per frame. If the
+ * import fails anywhere this gives up on the idea for good and falls back to
+ * copying into a tensor of its own - slower, but detection keeps running.
+ */
+static runtime_tensor *ai_input_for(struct ai_input &in, struct cam_capture *cam,
+				    unsigned index)
+{
+	const size_t need = (size_t)cam->width * cam->height * AI_CHANNELS;
+	const dims_t shape{ 1, AI_CHANNELS, cam->height, cam->width };
+	struct cam_buffer *b = &cam->bufs[index];
+
+	if (in.imported[index])
+		return &in.wrapped[index];
+
+	while (in.zero_copy) {
+		uintptr_t phys = 0;
+
+		if (in.dev_fd < 0)
+			break;
+		if (ai2d_dmabuf_phys(in.dev_fd, b->dmabuf_fd, &phys) != 0)
+			break;
+
+		gsl::span<gsl::byte> span(
+			reinterpret_cast<gsl::byte *>(b->addr), need);
+		auto t = hrt::create(typecode_t::dt_uint8, shape, span, false,
+				     hrt::pool_shared, phys);
+
+		if (!t.is_ok()) {
+			fprintf(stderr,
+				"face detection: wrapping an imported camera buffer failed\n");
+			ai2d_dmabuf_release(in.dev_fd, b->dmabuf_fd);
+			break;
+		}
+
+		in.wrapped[index] = t.unwrap();
+		in.imported[index] = 1;
+		if (!in.said) {
+			in.said = true;
+			printf("face detection: frames go to the KPU where they lie, no copy\n");
+		}
+		return &in.wrapped[index];
+	}
+
+	if (in.zero_copy) {
+		in.zero_copy = false;
+		fprintf(stderr,
+			"face detection: cannot point the KPU at the camera's buffers, "
+			"copying every frame instead\n");
+	}
+
+	if (!in.copy_ready) {
+		auto t = hrt::create(typecode_t::dt_uint8, shape,
+				     hrt::pool_shared);
+
+		if (!t.is_ok()) {
+			fprintf(stderr,
+				"face detection: no room for a %ux%ux%d input tensor\n",
+				cam->width, cam->height, AI_CHANNELS);
+			return NULL;
+		}
+		in.copy_tensor = t.unwrap();
+		in.copy_ready = true;
+	}
+
+	auto host = in.copy_tensor.impl()
+			    ->to_host()
+			    .unwrap()
+			    ->buffer()
+			    .as_host()
+			    .unwrap()
+			    .map(map_access_::map_write)
+			    .unwrap()
+			    .buffer();
+
+	memcpy(reinterpret_cast<char *>(host.data()), b->addr,
+	       std::min(need, b->size));
+	hrt::sync(in.copy_tensor, sync_op_t::sync_write_back, true)
+		.expect("syncing the AI input tensor failed");
+	return &in.copy_tensor;
+}
+
+/*
  * The thread. Everything nncase owns is created and destroyed here, on the one
  * thread that uses it, which is also what the vendor demo does.
  *
@@ -142,31 +249,35 @@ void ai_face_default_cfg(struct ai_face_cfg *cfg)
  */
 static void ai_face_thread(struct ai_face *a, std::promise<bool> ready)
 {
-	const size_t isp_size =
-		(size_t)a->cam.width * a->cam.height * AI_CHANNELS;
 	std::unique_ptr<FaceDetection> fd;
-	runtime_tensor in_tensor;
+	struct ai_input in;
+
+	/*
+	 * Before the model: opening the AI2D node resets the driver's list of
+	 * imports, and the nncase runtime opens the same node while it builds
+	 * its AI2D schedule. Opening after that would take our own mappings
+	 * away again.
+	 */
+	in.dev_fd = ai2d_dmabuf_open();
+	in.wrapped.resize(a->cam.count);
+	in.imported.assign(a->cam.count, 0);
 
 	try {
 		fd.reset(new FaceDetection(
 			a->cfg.kmodel, a->cfg.obj_thresh, a->cfg.nms_thresh,
 			{ AI_CHANNELS, a->cam.height, a->cam.width },
 			a->cfg.debug));
-
-		/* One input tensor, reused for every frame: the frame is
-		 * copied into it and ai2d scales it down from there. */
-		dims_t in_shape{ 1, AI_CHANNELS, a->cam.height, a->cam.width };
-		in_tensor =
-			hrt::create(typecode_t::dt_uint8, in_shape,
-				    hrt::pool_shared)
-				.expect("creating the AI input tensor failed");
 	} catch (const std::exception &e) {
 		fprintf(stderr, "loading %s failed: %s\n", a->cfg.kmodel,
 			e.what());
+		if (in.dev_fd >= 0)
+			close(in.dev_fd);
 		ready.set_value(false);
 		return;
 	} catch (...) {
 		fprintf(stderr, "loading %s failed\n", a->cfg.kmodel);
+		if (in.dev_fd >= 0)
+			close(in.dev_fd);
 		ready.set_value(false);
 		return;
 	}
@@ -195,31 +306,22 @@ static void ai_face_thread(struct ai_face *a, std::promise<bool> ready)
 
 		if (a->cam.bufs[index].addr != NULL) {
 			std::vector<FaceDetectionInfo> out;
+			runtime_tensor *t =
+				ai_input_for(in, &a->cam, index);
 
 			/*
-			 * One copy per frame. The KPU could be pointed
-			 * straight at the camera buffer - it is contiguous and
-			 * its physical address is known - but that means
-			 * importing the dmabuf into ai2d, which is a bigger
-			 * change than this is worth until the copy actually
-			 * shows up in a profile.
+			 * Nothing to put the frame in, and nothing that will
+			 * change on the next one. Stop rather than drop every
+			 * frame from here on in silence.
 			 */
-			auto buf = in_tensor.impl()
-					   ->to_host()
-					   .unwrap()
-					   ->buffer()
-					   .as_host()
-					   .unwrap()
-					   .map(map_access_::map_write)
-					   .unwrap()
-					   .buffer();
-			memcpy(reinterpret_cast<char *>(buf.data()),
-			       a->cam.bufs[index].addr,
-			       std::min(isp_size, a->cam.bufs[index].size));
-			hrt::sync(in_tensor, sync_op_t::sync_write_back, true)
-				.expect("syncing the AI input tensor failed");
+			if (t == NULL) {
+				fprintf(stderr,
+					"face detection: giving up, no input tensor\n");
+				cam_qbuf(&a->cam, index);
+				break;
+			}
 
-			fd->pre_process(in_tensor);
+			fd->pre_process(*t);
 			fd->inference();
 			fd->post_process({ a->cam.width, a->cam.height }, out);
 
@@ -236,10 +338,14 @@ static void ai_face_thread(struct ai_face *a, std::promise<bool> ready)
 		cam_qbuf(&a->cam, index);
 	}
 
-	/* The model and the tensor go first, then the pool they came out of */
+	/* The model and the tensors go first, then the pool they came out of.
+	 * The AI2D node is last: closing it drops every import made on it. */
 	fd.reset();
-	in_tensor = runtime_tensor();
+	in.wrapped.clear();
+	in.copy_tensor = runtime_tensor();
 	shrink_memory_pool();
+	if (in.dev_fd >= 0)
+		close(in.dev_fd);
 }
 
 struct ai_face *ai_face_start(const struct ai_face_cfg *cfg)
@@ -277,7 +383,8 @@ struct ai_face *ai_face_start(const struct ai_face_cfg *cfg)
 	a->cfg = use;
 
 	/*
-	 * Mapped, because the frame is copied into the KPU's tensor. The
+	 * Mapped: nncase wants a CPU address alongside the physical one when
+	 * it wraps a buffer, and the fallback copy reads through it. The
 	 * sensor mode is deliberately left alone: whoever opened the first
 	 * channel already pinned it, and asking again from here would only
 	 * fight them over it.
