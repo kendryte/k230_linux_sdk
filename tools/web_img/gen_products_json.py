@@ -124,7 +124,7 @@ def get_url(file_path):
 
 def update_file_to_json(file_path, products):
     filename = os.path.basename(file_path)
-    if not file_path.endswith(".img.gz"):
+    if not (file_path.endswith(".img.gz") or file_path.endswith(".kdimg.gz")):
         return
 
     if "latest" in file_path:
@@ -133,8 +133,10 @@ def update_file_to_json(file_path, products):
     product_name = get_product_name_from_filepath(file_path)
     if product_name not in products:
         return
-    if "nand.img.gz" in filename:
+    if "nand.img.gz" in filename or "nand.kdimg.gz" in filename:
         variant_key = "nand"
+    elif "spinor" in filename:
+        variant_key = "nor"
     elif "linux" in filename:
         variant_key = "linux"
     elif "debian" in filename:
@@ -143,8 +145,6 @@ def update_file_to_json(file_path, products):
         variant_key = "ubuntu"
     elif "micropython" in filename:
         variant_key = "micropython"
-    elif "spinor" in filename:
-        variant_key = "nor"
     else:
         variant_key = "unknown"
 
@@ -178,7 +178,7 @@ def update_directory_to_json(directory, products):
     file_info_list = []
     for root, _, files in os.walk(directory):
         for f in files:
-            if not f.endswith(".img.gz"):
+            if not (f.endswith(".img.gz") or f.endswith(".kdimg.gz")):
                 continue
             file_path = os.path.join(root, f)
             try:

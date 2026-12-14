@@ -1,0 +1,408 @@
+From 77357f6590cf0b19eb24d5ff2bde9be4d1810033 Mon Sep 17 00:00:00 2001
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Date: Mon, 14 Dec 2026 15:03:30 +0800
+Subject: [PATCH] riscv: dts: canaan: support runtime LCD/HDMI switch on
+ gt6700, extract lckfb panel dtsi; rename bananapi dts
+
+k230-canmv-gt6700.dts now wires both the st7701 LCD panel (+ ft5x06
+touch on i2c3) and the lt9611 HDMI bridge, with the LCD path enabled
+and HDMI disabled by default. U-Boot's ft_board_setup() probes i2c3
+at boot and switches dsi port@1 between the panel and the bridge
+depending on whether an HDMI display is attached, since the two
+share gpio24.
+
+Split the st7701 panel-init-sequence and timings out of
+k230-canmv-lckfb.dts into a new display-st7701-480x800-lckfb.dtsi,
+and switch gt6700 to use display-st7701-480x800.dtsi instead of the
+commented-out ili9806 include.
+
+Also rename bananapi-canmv-k230d-zero.dts to k230d-canmv-bananapi.dts
+to match the other boards' dts naming convention.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ .../canaan/display-st7701-480x800-lckfb.dtsi      |  94 +++++++++++++++
+ .../boot/dts/canaan/k230-canmv-gt6700.dts         | 111 ++++++++----------
+ .../boot/dts/canaan/k230-canmv-lckfb.dts          |  59 +---------
+ ...i-canmv-k230d-zero.dts => k230d-canmv-bananapi.dts}  |   0
+ 4 files changed, 145 insertions(+), 119 deletions(-)
+ create mode 100644 arch/riscv/boot/dts/canaan/display-st7701-480x800-lckfb.dtsi
+ rename arch/riscv/boot/dts/canaan/{bananapi-canmv-k230d-zero.dts => k230d-canmv-bananapi.dts} (100%)
+
+diff --git a/arch/riscv/boot/dts/canaan/display-st7701-480x800-lckfb.dtsi b/arch/riscv/boot/dts/canaan/display-st7701-480x800-lckfb.dtsi
+new file mode 100644
+index 000000000..7f00c5017
+--- /dev/null
++++ b/arch/riscv/boot/dts/canaan/display-st7701-480x800-lckfb.dtsi
+@@ -0,0 +1,94 @@
++// SPDX-License-Identifier: GPL-2.0
++&vo {
++	vth_line = <10>;
++};
++
++&dsi {
++	ports {
++		port@1 {
++			reg = <1>;
++			dsi_out_st7701: endpoint {
++				remote-endpoint = <&st7701_in>;
++			};
++		};
++	};
++
++	lcd: panel@0 {
++		compatible = "canaan,universal";
++		reg = <0>;
++
++		panel-width-mm = <480>;
++		panel-height-mm = <800>;
++		panel-dsi-lane = <2>;
++
++		panel-init-sequence = [
++			05 00 01 01
++			05 10 01 11
++			39 00 06 FF 77 01 00 00 11
++			15 00 02 D1 11
++			15 00 02 55 B0
++			39 00 06 FF 77 01 00 00 10
++			39 00 03 C0 63 00
++			39 00 03 C1 04 02
++			39 00 03 C2 37 08
++			15 00 02 C7 00
++			15 00 02 CC 38
++			39 00 11 B0 00 11 19 0C 10 06 07 0A 09 22 04 10 0E 28 30 1C
++			39 00 11 B1 00 12 19 0D 10 04 06 07 08 23 04 12 11 28 30 1C
++			39 00 06 FF 77 01 00 00 11
++			15 00 02 B0 4D
++			15 00 02 B1 60
++			15 00 02 B2 07
++			15 00 02 B3 80
++			15 00 02 B5 47
++			15 00 02 B7 8A
++			15 00 02 B8 21
++			15 00 02 C1 78
++			15 00 02 C2 78
++			15 00 02 D0 88
++			39 10 04 E0 00 00 02
++			39 00 0C E1 01 A0 03 A0 02 A0 04 A0 00 44 44
++			39 00 0C E2 00 00 00 00 00 00 00 00 00 00 00
++			39 00 05 E3 00 00 33 33
++			39 00 03 E4 44 44
++			39 00 11 E5 01 26 A0 A0 03 28 A0 A0 05 2A A0 A0 07 2C A0 A0
++			39 00 05 E6 00 00 33 33
++			39 00 03 E7 44 44
++			39 00 11 E8 02 26 A0 A0 04 28 A0 A0 06 2A A0 A0 08 2C A0 A0
++			39 00 08 EB 00 01 E4 E4 44 00 40
++			39 00 11 ED FF F7 65 4F 0B A1 CF FF FF FC 1A B0 F4 56 7F FF
++			15 00 02 EE 42
++			39 00 06 FF 77 01 00 00 00
++			15 00 02 36 00
++			15 00 02 3A 55
++			05 10 01 11
++			05 00 01 29
++		];
++
++		display-timings {
++			timing-0 {
++				clock-frequency = <24750000>;
++				hactive = <480>;
++				vactive = <800>;
++				hfront-porch = <32>;
++				hback-porch = <32>;
++				hsync-len = <8>;
++				vfront-porch = <140>;
++				vback-porch = <150>;
++				vsync-len = <10>;
++			};
++		};
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				st7701_in: endpoint {
++					remote-endpoint = <&dsi_out_st7701>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-gt6700.dts b/arch/riscv/boot/dts/canaan/k230-canmv-gt6700.dts
+index bddfa9617..b31a8d6ea 100644
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-gt6700.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-gt6700.dts
+@@ -3,8 +3,16 @@
+  * Copyright (C) 2024 Yangyu Chen <cyy@cyyself.name>
+  */
+ 
++/*
++ * One dtb for both display options.  It is wired for the LCD (st7701 panel
++ * + ft5x06 touch on i2c3); the lt9611 HDMI bridge and connector are present
++ * but disabled. U-Boot's ft_board_setup() probes i2c3 at boot and, when
++ * HDMI is attached, re-points dsi port@1 at the lt9611, enables it and
++ * deletes the panel/touch nodes (they share gpio24). Otherwise it deletes
++ * the HDMI nodes. See board/canaan/common/k230_board_common.c.
++ */
+ #include "k230.dtsi"
+-//#include "display-ili9806-480x800.dtsi"
++#include "display-st7701-480x800.dtsi"
+ 
+ / {
+ 	model = "Canaan CanMV-K230";
+@@ -36,16 +44,20 @@ sound {
+ 	};
+ };
+ 
+-&usb0 {
++&uart0 {
+ 	status = "okay";
+ };
+-
+-&usb1 {
+-	dr_mode = "host";
++&uart1 {
++	status = "okay";
++};
++&uart2 {
++	status = "okay";
++};
++&uart3 {
+ 	status = "okay";
+ };
+ 
+-&mmc_sd0{
++&mmc_sd0 {
+ 	status = "okay";
+ 	io_fixed_1v8;
+ 	is_emmc;
+@@ -56,33 +68,14 @@ &mmc_sd0{
+ 	// tx_delay_line = <0x40>;
+ };
+ 
+-&mmc_sd1{
++&mmc_sd1 {
+ 	status = "okay";
+ 	no-1-8-v;
+ 	cap-sd-highspeed;
+ 	mshc_ctrl_r = <0x00>;
+ 	no-sdio;
+-	};
+-
+-&uart0 {
+-	status = "okay";
+-};
+-&uart1 {
+-	status = "okay";
+-};
+-&uart2 {
+-	status = "okay";
+-};
+-&uart3 {
+-	status = "okay";
+ };
+ 
+-&mmc_sd1{
+-	status = "okay";
+-	no-1-8-v;
+-	cap-sd-highspeed;
+-	mshc_ctrl_r = <0x00>;
+-};
+ &usb0 {
+ 	status = "okay";
+ };
+@@ -95,45 +88,36 @@ &i2c4 {
+ 	status = "okay";
+ };
+ 
+-
+-
+-&vo {
+-	vth_line = <10>;
+-};
+-&mipi0 {
+-	// set to csi2
+-	id = <2>;
+-	reg = <0x0 0x9000a800 0x0 0x800>;
+-	interrupts = <121 IRQ_TYPE_LEVEL_HIGH>;
+-	resets = <&sysctl_reset
+-			  K230_RESET_CSI2_REG_OFFSET
+-			  K230_RESET_CSI2_TYPE
+-			  K230_RESET_CSI2_DONE_BIT
+-			  K230_RESET_CSI2_ASSERT_BIT>,
+-			 <&sysctl_reset
+-			  K230_RESET_M2_REG_OFFSET
+-			  K230_RESET_M2_TYPE
+-			  K230_RESET_M2_DONE_BIT
+-			  K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
+-};
+-
+ &i2c3 {
+ 	status = "okay";
+ 
++	/* LCD touch; deleted by U-Boot when HDMI is detected */
++	touchscreen@38 {
++		compatible = "edt,edt-ft5306";
++		reg = <0x38>;
++		reset-gpios = <&gpio0_ports 24 GPIO_ACTIVE_LOW>;
++		interrupt-parent = <&gpio0_ports>;
++		interrupts = <23 IRQ_TYPE_EDGE_FALLING>;
++		touchscreen-size-x = <480>;
++		touchscreen-size-y = <800>;
++	};
++
++	/* HDMI bridge; enabled by U-Boot when HDMI is detected */
+ 	lt9611: hdmi-bridge@3b {
+ 		compatible = "lontium,lt9611";
+ 		reg = <0x3b>;
+ 		reset-gpios = <&gpio0_ports 24 GPIO_ACTIVE_HIGH>;
+ 		interrupt-parent = <&gpio0_ports>;
+ 		interrupts = <23 IRQ_TYPE_EDGE_FALLING>;
++		status = "disabled";
++
+ 		ports {
+ 			#address-cells  = <1>;
+ 			#size-cells     = <0>;
+ 			port@1 {
+ 				reg = <1>;
++				/* linked to dsi port@1 by U-Boot when HDMI is detected */
+ 				lt9611_in: endpoint {
+-					remote-endpoint = <&dsi_out_lt9611>;
+ 				};
+ 			};
+ 
+@@ -146,22 +130,13 @@ lt9611_out: endpoint {
+ 		};
+ 	};
+ };
+-&dsi {
+-	ports {
+-		port@1 {
+-			reg = <1>;
+-			dsi_out_lt9611: endpoint {
+-				remote-endpoint = <&lt9611_in>;
+-			};
+-		};
+-	};
+-};
+ 
+ / {
+ 	hdmi: connector {
+ 		compatible = "hdmi-connector";
+ 		label = "hdmi";
+ 		type = "a";
++		status = "disabled";
+ 
+ 		port {
+ 			hdmi_connector_in: endpoint {
+@@ -171,10 +146,24 @@ hdmi_connector_in: endpoint {
+ 	};
+ };
+ 
++&lcd {
++	dsi_reset-gpios = <&gpio0_ports 22 GPIO_ACTIVE_HIGH>;
++	backlight_gpio-gpios = <&gpio0_ports 25 GPIO_ACTIVE_HIGH>;
++};
++
+ &mipi0 {
+-	status = "okay";
++	/* CSI2 -> logical slot0 */
++	id = <2>;
++	reg = <0x0 0x9000a800 0x0 0x800>;
++	interrupts = <121 IRQ_TYPE_LEVEL_HIGH>;
++	resets = <&sysctl_reset K230_RESET_CSI2_REG_OFFSET K230_RESET_CSI2_TYPE
++			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
++		 <&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
++			  K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
++	reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&cam2_mclk_pins>;
++	status = "okay";
+ };
+ 
+ &mipi1 {
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts
+index 2d5ea8ec8..fcc99577e 100755
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts
+@@ -23,7 +23,7 @@
+  * panel includes.
+  */
+ #include "k230.dtsi"
+-#include "display-st7701-480x800.dtsi"
++#include "display-st7701-480x800-lckfb.dtsi"
+ 
+ / {
+ 	model = "Canaan CanMV-K230";
+@@ -209,63 +209,6 @@ &v4l2isp {
+ &lcd {
+ 	dsi_reset-gpios = <&gpio0_ports 22 GPIO_ACTIVE_HIGH>;
+ 	backlight_gpio-gpios = <&gpio0_ports 25 GPIO_ACTIVE_HIGH>;
+-	panel-init-sequence = [
+-			05 00 01 01
+-			05 10 01 11
+-			39 00 06 FF 77 01 00 00 11
+-			15 00 02 D1 11
+-			15 00 02 55 B0
+-			39 00 06 FF 77 01 00 00 10
+-			39 00 03 C0 63 00
+-			39 00 03 C1 04 02
+-			39 00 03 C2 37 08
+-			15 00 02 C7 00
+-			15 00 02 CC 38
+-			39 00 11 B0 00 11 19 0C 10 06 07 0A 09 22 04 10 0E 28 30 1C
+-			39 00 11 B1 00 12 19 0D 10 04 06 07 08 23 04 12 11 28 30 1C
+-			39 00 06 FF 77 01 00 00 11
+-			15 00 02 B0 4D
+-			15 00 02 B1 60
+-			15 00 02 B2 07
+-			15 00 02 B3 80
+-			15 00 02 B5 47
+-			15 00 02 B7 8A
+-			15 00 02 B8 21
+-			15 00 02 C1 78
+-			15 00 02 C2 78
+-			15 00 02 D0 88
+-			39 10 04 E0 00 00 02
+-			39 00 0C E1 01 A0 03 A0 02 A0 04 A0 00 44 44
+-			39 00 0C E2 00 00 00 00 00 00 00 00 00 00 00
+-			39 00 05 E3 00 00 33 33
+-			39 00 03 E4 44 44
+-			39 00 11 E5 01 26 A0 A0 03 28 A0 A0 05 2A A0 A0 07 2C A0 A0
+-			39 00 05 E6 00 00 33 33
+-			39 00 03 E7 44 44
+-			39 00 11 E8 02 26 A0 A0 04 28 A0 A0 06 2A A0 A0 08 2C A0 A0
+-			39 00 08 EB 00 01 E4 E4 44 00 40
+-			39 00 11 ED FF F7 65 4F 0B A1 CF FF FF FC 1A B0 F4 56 7F FF
+-			15 00 02 EE 42
+-			39 00 06 FF 77 01 00 00 00
+-			15 00 02 36 00
+-			15 00 02 3A 55
+-			05 10 01 11
+-			05 00 01 29
+-		];
+-		display-timings {
+-			timing-0 {
+-				clock-frequency = <24750000>;
+-				hactive = <480>;
+-				vactive = <800>;
+-				hfront-porch = <32>;
+-				hback-porch = <32>;
+-				hsync-len = <8>;
+-				vfront-porch = <140>;
+-				vback-porch = <150>;
+-				vsync-len = <10>;
+-			};
+-		};
+-
+ };
+ &mmc_sd0 {
+ 	status = "okay";
+diff --git a/arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts b/arch/riscv/boot/dts/canaan/k230d-canmv-bananapi.dts
+similarity index 100%
+rename from arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts
+rename to arch/riscv/boot/dts/canaan/k230d-canmv-bananapi.dts
+-- 
+2.43.0
