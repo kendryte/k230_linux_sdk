@@ -6,7 +6,7 @@ images_dir="${BRW_BUILD_DIR}/images"
 
 declare -A image_map=(
 	[BR2_CANAAN_GEN_MMC_IMG]="sysimage-sdcard.img.gz"
-	[BR2_CANAAN_GEN_SPI_NAND_IMG]="sysimage-nand.img.gz"
+	[BR2_CANAAN_GEN_SPI_NAND_IMG]="sysimage-nand.kdimg.gz"
 	[BR2_CANAAN_GEN_SPI_NOR_IMG]="sysimage-spinor32m.img.gz"
 )
 

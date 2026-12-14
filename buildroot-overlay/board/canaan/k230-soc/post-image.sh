@@ -7,6 +7,7 @@ K230_SDK_ROOT=$(dirname $(dirname ${BASE_DIR}))
 GENIMAGE_CFG_SD=$(dirname $(realpath "$0"))/genimage_cfg/genimage.cfg
 GENIMAGE_CFG_NAND=$(dirname $(realpath "$0"))/genimage_cfg/genimage_nand.cfg
 GENIMAGE_CFG_NOR=$(dirname $(realpath "$0"))/genimage_cfg/genimage_nor.cfg
+GEN_KDIMG_PY=$(dirname $(realpath "$0"))/scripts/gen_kdimg.py
 env_dir=$(dirname $(realpath "$0"))/env
 CONF=$(basename ${BASE_DIR})
 
@@ -193,9 +194,11 @@ gen_linux_bin ()
 
 
 
-#生成sd卡镜像文件
+#生成sd卡/nand/nor镜像文件
 #--$1--cfg
-#--$2 iamge name
+#--$2 image name
+#--$3 (可选) kdimg board-info 后缀，给了就把 $2 包成 kdimg 格式输出，
+#     不再保留裸 raw image 的 .img.gz（只有 NAND 需要 kburn 工具烧录用的 kdimg）
 gen_image()
 {
 	#set -x;
@@ -203,6 +206,7 @@ gen_image()
 	local genimage="genimage "
 	local cfg="$1" ; #"genimage-sdcard.cfg"
 	local image_name="$2"; #"sysimage-sdcard.img"
+	local kdimg_board_info="$3"
 	cd  "${BINARIES_DIR}/";
 
 	[ -z "${rootfs_ext4_file}" ] ||  cp  ${rootfs_ext4_file}  rootfs.ext4;
@@ -213,10 +217,24 @@ gen_image()
 
 	rm -rf "${GENIMAGE_TMP}"
 
-	gzip -k -f ${image_name}
-	chmod a+rw ${image_name} ${image_name}.gz;
+	if [ -n "${kdimg_board_info}" ]; then
+		local kdimg_name="${image_name%.img}.kdimg"
+		# NAND has bad blocks; wrap it for the USB kburn-protocol flashing tools
+		# (k230_flash/k230_flash_py/K230BurningTool), which skip them properly,
+		# unlike a single tftp+mtd-write blob. NOR has no bad blocks, so it
+		# keeps the existing tftp+sf flow.
+		python3 "${GEN_KDIMG_PY}" --raw-image "${image_name}" --out "${kdimg_name}" \
+			--board-info "${kdimg_board_info}" --genimage-cfg "${cfg}" --image-name "${image_name}"
+		rm -f "${image_name}"
+		gzip -k -f "${kdimg_name}"
+		chmod a+rw "${kdimg_name}" "${kdimg_name}.gz"
+		gz_file_add_ver "${kdimg_name}.gz"
+	else
+		gzip -k -f ${image_name}
+		chmod a+rw ${image_name} ${image_name}.gz;
 
-	gz_file_add_ver ${image_name}.gz
+		gz_file_add_ver ${image_name}.gz
+	fi
 }
 
 gen_env_bin()
@@ -478,7 +496,7 @@ nor_rootfs_prune()
 }
 gen_sys_img()
 {
-	rm -rf ${BINARIES_DIR}/*.img.gz  ${BINARIES_DIR}/sysimage*.img;
+	rm -rf ${BINARIES_DIR}/*.img.gz  ${BINARIES_DIR}/sysimage*.img  ${BINARIES_DIR}/sysimage*.kdimg  ${BINARIES_DIR}/sysimage*.kdimg.gz;
 	if grep -q "^BR2_CANAAN_GEN_MMC_IMG=y$" ${BR2_CONFIG}; then
 		gen_image ${GENIMAGE_CFG_SD}   sysimage-sdcard.img
 	fi
@@ -489,7 +507,7 @@ gen_sys_img()
 		rm -rf ${TARGET_DIR}/boot/*;
 		delet_large_file
 		#cp -r  ${BINARIES_DIR}/boot/*  ${TARGET_DIR}/boot/;
-		gen_image ${GENIMAGE_CFG_NAND}  sysimage-nand.img
+		gen_image ${GENIMAGE_CFG_NAND}  sysimage-nand.img  "${CONF}_spinand"
 		cp -r  ${TARGET_DIR}/ ${BINARIES_DIR}/../target_nand;
 		rm -rf ${TARGET_DIR}; mv ${BINARIES_DIR}/../target_bak  ${TARGET_DIR};
 

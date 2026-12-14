@@ -6,6 +6,7 @@ import hashlib
 import re
 import sys
 import io
+import time
 try:
     # Python 3
     import urllib.request as urllib_request
@@ -24,12 +25,9 @@ if sys.version_info[0] < 3:
     sys.setdefaultencoding('utf-8')
 
 def get_china_time():
-    if sys.version_info[0] >= 3 and sys.version_info[1] >= 12:
-        # Python 3.12+：推荐使用带时区的方式（兼容新版）
-        utc_now = datetime.now(datetime.UTC)
-    else:
-        # Python 2.7 + Python 3.11及以下：使用utcnow()获取UTC时间（无时区标识，跨版本兼容）
-        utc_now = datetime.utcnow()
+    # 用 time.gmtime() 取 UTC 时间再手动加 8 小时，避免 datetime.utcnow()
+    # 在新版本 Python 中的 deprecation 警告，且 Python 2.7 没有 datetime.timezone
+    utc_now = datetime(*time.gmtime()[:6])
 
     china_now = utc_now + timedelta(hours=8)
 
@@ -145,6 +143,8 @@ def update_file_to_json(file_path, products):
         variant_key = "ubuntu"
     elif "micropython" in filename:
         variant_key = "micropython"
+    elif "spinor" in filename:
+        variant_key = "nor"
     else:
         variant_key = "unknown"
 
@@ -205,127 +205,111 @@ def sdk_release_dirs_2_json(base_dir, products, max_dirs=3):
     for d in subdirs[:max_dirs]:
         update_directory_to_json(d, products)
 
-# 内置初始 JSON 字符串
-json_str = u'''
-{
-    "time": "2024-07-29 16:00:00",
-    "products": {
-        "k230_canmv_01studio_defconfig": {
-            "name": "01studio",
-            "description": "01studio canmv and xCAM EVT1",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=833",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_lckfb_defconfig": {
-            "name": "嘉立创庐山派 k230",
-            "description": "嘉立创,庐山派 K230,k230_canmv_lckfb",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=832",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230d_canmv_lushanpi_lite_defconfig": {
-            "name": "嘉立创庐山派Lite k230D",
-            "description": "嘉立创庐山派Lite K230D CanMV开发板",
-            "image_url": "https://wiki.lckfb.com/storage/html/k230-vs-k230d/%E7%AB%8B%E5%88%9B%C2%B7%E5%BA%90%E5%B1%B1%E6%B4%BELite-K230D-CanMV%E5%BC%80%E5%8F%91%E6%9D%BF-%E6%AD%A3%E9%9D%A2.png",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_v3_defconfig": {
-            "name": "CanMV V3.0",
-            "description": "CanMV K230 V3.0(创乐博)",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=834",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_dongshanpi_defconfig": {
-            "name": "dongshanpai",
-            "description": "百问网，东山派",
-            "image_url": "https://eai.100ask.net/assets/images/image-20240729155648319-504e2c8f5bc5607d6e03148239c45087.png",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_defconfig": {
-            "name": "CanMV 1.0/1.1",
-            "description": "CanMV K230 1.0/1.1",
-            "image_url": "https://www.kendryte.com/api/imagecdn/zh/sdk/canmv_k230_sdk/images/CanMV-K230_front.png",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_01studio_emmc_defconfig": {
-            "name": "01studio emmc ",
-            "description": "01studio canmv base emmc board",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=835",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "BPI-CanMV-K230D-Zero_defconfig": {
-            "name": "BPI-CanMV-K230D",
-            "description": "BPI-CanMV-K230D",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=482",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_rtt_evb_defconfig": {
-            "name": "rtt evb",
-            "description": "k230_canmv_rtt_evb_defconfig",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230d_canmv_atk_dnk230d_defconfig": {
-            "name": "正点原子",
-            "description": "k230d_canmv_atk_dnk230d_defconfig",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_hiwonder_defconfig": {
-            "name": "hiwonder",
-            "description": "k230_canmv_hiwonder_defconfig",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_yahboom_defconfig": {
-            "name": "亚博",
-            "description": "k230_canmv_yahboom_defconfig",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_gt6700_defconfig": {
-            "name": "银杏",
-            "description": "k230_canmv_gt6700_defconfig",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230d_canmv_junroc_ai_cam_defconfig": {
-            "name": "隽鹏Junroc",
-            "description": "隽鹏Junroc AI Cam",
-            "image_url": "https://www.kendryte.com/img/junpeng.15e0c9ac.webp",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_mrt_defconfig": {
-            "name": "韩端",
-            "description": "韩端",
-            "image_url": "https://www.kendryte.com/api/imagecdn/zh/sdk/k230_linux_sdk_docs/screenshot_20260730_182637.png",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_evb_defconfig": {
-            "name": "k230 evb",
-            "description": "k230 evb",
-            "image_url": "https://www.kendryte.com/api/imagecdn/zh/sdk/k230_linux_sdk_docs/evb.png",
-            "variants": { "linux" :{"latest": {}, "history": []}, "debian" : {"latest": {}, "history": [] }, "ubuntu" : {"latest": {}, "history": [] }, "nand" : {"latest": {}, "history": [] }, "nor" : {"latest": {}, "history": [] }, "micropython" : {"latest": {}, "history": []} }
-        },
-        "k230_canmv_gt6700_defconfig": {
-            "name": "银杏科技gt6700",
-            "description": "银杏科技gt6700",
-            "image_url": "https://img.alicdn.com/imgextra/i1/677513810/O1CN01L98hhw1e1243Y2AGL_!!677513810.jpg",
-            "variants": { "linux" :{"latest": {}, "history": []}, "debian" : {"latest": {}, "history": [] }, "ubuntu" : {"latest": {}, "history": [] }, "nand" : {"latest": {}, "history": [] }, "nor" : {"latest": {}, "history": [] }, "micropython" : {"latest": {}, "history": []} }
-        },
-        "k230d_canmv_labplus_ai_camera_defconfig": {
-            "name": "labplus",
-            "description": "k230d_canmv_labplus_ai_camera_defconfig",
-            "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
-            "variants": { "linux" :{"latest": {}, "history": []},"debian" : {"latest": {}, "history": [] },"ubuntu" : {"latest": {}, "history": [] },"micropython" : {"latest": {}, "history": []} }
-        }
-    }
-}
-'''
+# 内置初始产品元信息：每个条目只需填 name/description/image_url，
+# variants 统一套用 DEFAULT_VARIANT_NAMES（见 open_json）。
+PRODUCTS_META = OrderedDict([
+    ("k230_canmv_01studio_defconfig", {
+        "name": "01studio",
+        "description": "01studio canmv and xCAM EVT1",
+        "image_url": "https://www.kendryte.com/api/post/attachment?id=833",
+    }),
+    ("k230_canmv_lckfb_defconfig", {
+        "name": u"嘉立创庐山派 k230",
+        "description": u"嘉立创,庐山派 K230,k230_canmv_lckfb",
+        "image_url": "https://www.kendryte.com/api/post/attachment?id=832",
+    }),
+    ("k230d_canmv_lushanpi_lite_defconfig", {
+        "name": u"嘉立创庐山派Lite k230D",
+        "description": u"嘉立创庐山派Lite K230D CanMV开发板",
+        "image_url": "https://wiki.lckfb.com/storage/html/k230-vs-k230d/%E7%AB%8B%E5%88%9B%C2%B7%E5%BA%90%E5%B1%B1%E6%B4%BELite-K230D-CanMV%E5%BC%80%E5%8F%91%E6%9D%BF-%E6%AD%A3%E9%9D%A2.png",
+    }),
+    ("k230_canmv_v3_defconfig", {
+        "name": "CanMV V3.0",
+        "description": u"CanMV K230 V3.0(创乐博)",
+        "image_url": "https://www.kendryte.com/api/post/attachment?id=834",
+    }),
+    ("k230_canmv_dongshanpi_defconfig", {
+        "name": "dongshanpai",
+        "description": u"百问网，东山派",
+        "image_url": "https://eai.100ask.net/assets/images/image-20240729155648319-504e2c8f5bc5607d6e03148239c45087.png",
+    }),
+    ("k230_canmv_defconfig", {
+        "name": "CanMV 1.0/1.1",
+        "description": "CanMV K230 1.0/1.1",
+        "image_url": "https://www.kendryte.com/api/imagecdn/zh/sdk/canmv_k230_sdk/images/CanMV-K230_front.png",
+    }),
+    ("k230_canmv_01studio_emmc_defconfig", {
+        "name": "01studio emmc ",
+        "description": "01studio canmv base emmc board",
+        "image_url": "https://www.kendryte.com/api/post/attachment?id=835",
+    }),
+    ("BPI-CanMV-K230D-Zero_defconfig", {
+        "name": "BPI-CanMV-K230D",
+        "description": "BPI-CanMV-K230D",
+        "image_url": "https://www.kendryte.com/api/post/attachment?id=482",
+    }),
+    ("k230_canmv_rtt_evb_defconfig", {
+        "name": "rtt evb",
+        "description": "k230_canmv_rtt_evb_defconfig",
+        "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
+    }),
+    ("k230d_canmv_atk_dnk230d_defconfig", {
+        "name": u"正点原子",
+        "description": "k230d_canmv_atk_dnk230d_defconfig",
+        "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
+    }),
+    ("k230_canmv_hiwonder_defconfig", {
+        "name": "hiwonder",
+        "description": "k230_canmv_hiwonder_defconfig",
+        "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
+    }),
+    ("k230_canmv_yahboom_defconfig", {
+        "name": u"亚博",
+        "description": "k230_canmv_yahboom_defconfig",
+        "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
+    }),
+    ("k230d_canmv_junroc_ai_cam_defconfig", {
+        "name": u"隽鹏Junroc",
+        "description": u"隽鹏Junroc AI Cam",
+        "image_url": "https://www.kendryte.com/img/junpeng.15e0c9ac.webp",
+    }),
+    ("k230_canmv_mrt_defconfig", {
+        "name": u"韩端",
+        "description": u"韩端",
+        "image_url": "https://www.kendryte.com/api/imagecdn/zh/sdk/k230_linux_sdk_docs/screenshot_20260730_182637.png",
+    }),
+    ("k230_evb_defconfig", {
+        "name": "k230 evb",
+        "description": "k230 evb",
+        "image_url": "https://www.kendryte.com/api/imagecdn/zh/sdk/k230_linux_sdk_docs/evb.png",
+    }),
+    ("k230_canmv_gt6700_defconfig", {
+        "name": u"银杏科技gt6700",
+        "description": u"银杏科技gt6700",
+        "image_url": "https://img.alicdn.com/imgextra/i1/677513810/O1CN01L98hhw1e1243Y2AGL_!!677513810.jpg",
+    }),
+    ("k230d_canmv_labplus_ai_camera_defconfig", {
+        "name": "labplus",
+        "description": "k230d_canmv_labplus_ai_camera_defconfig",
+        "image_url": "https://www.kendryte.com/api/post/attachment?id=577",
+    }),
+])
+
+DEFAULT_VARIANT_NAMES = ("linux", "debian", "ubuntu", "nand", "nor", "micropython")
+
+def _make_variants(names):
+    return OrderedDict((name, {"latest": {}, "history": []}) for name in names)
 
 def open_json():
-    # Python 3 中 json.loads 处理 unicode 字符串很稳健
-    data = json.loads(json_str, object_pairs_hook=OrderedDict)
-    return data.get('products', {})
+    products = OrderedDict()
+    for defconfig, meta in PRODUCTS_META.items():
+        products[defconfig] = OrderedDict([
+            ("name", meta["name"]),
+            ("description", meta["description"]),
+            ("image_url", meta["image_url"]),
+            ("variants", _make_variants(DEFAULT_VARIANT_NAMES)),
+        ])
+    return products
 
 def save_json(products, file_path):
     for product in list(products.keys()):

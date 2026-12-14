@@ -9,7 +9,7 @@ variables:
   NFS_SERVER: 10.10.1.94
   NFS_BASE: /data/nfs_server
   IMAGE_DIR: linux_sdk_images
-  IMAGE_NAME: "*_*_*_nncase_*.img.gz"
+  IMAGE_NAME: "*_*_*_nncase_*img.gz"
   IMAGE_NAME_TFTP: "*_linux_*_nncase_*.img.gz"
   TEST_CONFIGS: >
     k230_canmv_defconfig
