@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Built when BR2_PACKAGE_VVCAM_SENSOR_KERNEL=y (the default).
+#   CONFIG_K230_SENSOR=m
+
+ccflags-y += -I$(srctree)/drivers/media/v4l2-core
+ccflags-y += -I$(src)/drivers/sensor
+ccflags-y += -I$(src)/include
+
+k230_sensor-objs := drivers/sensor/k230_sensor_core.o drivers/sensor/k230_sensor_power.o \
+	drivers/sensor/k230_sensor_scan.o drivers/sensor/k230_sensor_cci.o \
+	drivers/sensor/k230_sensor_v4l2.o drivers/sensor/k230_vcm.o \
+	drivers/sensor/k230_sensor_debug.o \
+	drivers/sensor/sensor_common.o \
+	drivers/sensor/chips/gc2093/gc2093.o drivers/sensor/chips/gc2093/gc2093_regs.o \
+	drivers/sensor/chips/gc2053/gc2053.o drivers/sensor/chips/gc2053/gc2053_regs.o \
+	drivers/sensor/chips/ov5647/ov5647.o drivers/sensor/chips/ov5647/ov5647_regs.o \
+	drivers/sensor/chips/sc132gs/sc132gs.o drivers/sensor/chips/sc132gs/sc132gs_regs.o \
+	drivers/sensor/chips/ov9732/ov9732.o drivers/sensor/chips/ov9732/ov9732_regs.o \
+	drivers/sensor/chips/ov9286/ov9286.o drivers/sensor/chips/ov9286/ov9286_regs.o \
+	drivers/sensor/chips/sc130gs/sc130gs.o drivers/sensor/chips/sc130gs/sc130gs_regs.o \
+	drivers/sensor/chips/xs9950/xs9950.o drivers/sensor/chips/xs9950/xs9950_regs.o \
+	drivers/sensor/chips/bf3238/bf3238.o drivers/sensor/chips/bf3238/bf3238_regs.o \
+	drivers/sensor/chips/ov13850/ov13850.o drivers/sensor/chips/ov13850/ov13850_regs.o \
+	drivers/sensor/chips/imx675/imx675.o drivers/sensor/chips/imx675/imx675_regs.o \
+	drivers/sensor/chips/imx290/imx290.o drivers/sensor/chips/imx290/imx290_regs.o \
+	drivers/sensor/chips/imx415/imx415.o drivers/sensor/chips/imx415/imx415_regs.o \
+	drivers/sensor/chips/imx335/imx335.o drivers/sensor/chips/imx335/imx335_regs.o
+obj-$(CONFIG_K230_SENSOR) += k230_sensor.o

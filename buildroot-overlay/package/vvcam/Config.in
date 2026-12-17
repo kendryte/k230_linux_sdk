@@ -1,4 +1,4 @@
-source "package/vvcam/isp-media-server/Config.in"
+source "package/vvcam/packaging/isp-media-server/Config.in"
 
 config BR2_PACKAGE_VVCAM
     bool "K230 ISP server"
@@ -11,6 +11,37 @@ config BR2_PACKAGE_VVCAM
     help
         K230 ISP server
 
+if BR2_PACKAGE_VVCAM
+
+choice
+	prompt "ISP parameter source"
+	default BR2_PACKAGE_ISP_MEDIA_SERVER_CONFIG_BIN
+	help
+	  Written to /etc/vvcam/isp_config_source and passed as
+	  ISP_MEDIA_CONFIG_SOURCE when isp_media_server starts.
+	  The prebuilt binary is not recompiled. bin tries the
+	  struct image first and falls back to JSON/XML. json
+	  parses JSON/XML only. A customer can change the file
+	  or the environment without rebuilding the daemon.
+
+config BR2_PACKAGE_ISP_MEDIA_SERVER_CONFIG_BIN
+	bool "bin"
+
+config BR2_PACKAGE_ISP_MEDIA_SERVER_CONFIG_JSON
+	bool "json"
+
+endchoice
+
+endif
+
 config BR2_PACKAGE_VVCAM_DEF_SENSOR
     string "default sensor"
     default "ov5647"
+
+config BR2_PACKAGE_VVCAM_SENSOR_KERNEL
+    bool "kernel sensor framework (k230_sensor.ko)"
+    default y
+    help
+        Build k230_sensor.ko. This is the sensor path: it scans each
+        camera-port at boot and exposes a V4L2 subdev. isp_media_server
+        talks to that subdev.

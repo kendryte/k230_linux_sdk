@@ -11,12 +11,11 @@ Subject: [PATCH] dts add sensor reset
  arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi.dts        | 1 +
  arch/riscv/boot/dts/canaan/k230-canmv-gt6700.dts            | 1 +
  arch/riscv/boot/dts/canaan/k230-canmv-lcd.dts               | 4 ++++
- arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts | 1 +
  arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd.dts         | 1 +
  arch/riscv/boot/dts/canaan/k230-canmv-v3-lcd.dts            | 1 +
  arch/riscv/boot/dts/canaan/k230-canmv-v3.dts                | 1 +
  arch/riscv/boot/dts/canaan/k230-canmv.dts                   | 3 +++
- 12 files changed, 17 insertions(+)
+ 11 files changed, 16 insertions(+)
 
 diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-01studio-emmc-lcd.dts b/arch/riscv/boot/dts/canaan/k230-canmv-01studio-emmc-lcd.dts
 index 85758cb28..e14475b02 100755
@@ -98,18 +97,6 @@ index 0c6ef7a4f..ec8bce44e 100644
 +&mipi0 {
 +	reset-gpios = <&gpio0_ports 0 GPIO_ACTIVE_HIGH>;
 +};
-diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-index 73984b8d4..48c254620 100755
---- a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-+++ b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-@@ -85,6 +85,7 @@ &mipi0
- 			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
- 	<&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
- 		 K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
-+	reset-gpios = <&gpio0_ports 13 GPIO_ACTIVE_HIGH>;
- };
- 
- &mmc_sd0 {
 diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd.dts b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd.dts
 index d77f54650..80caca334 100755
 --- a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd.dts

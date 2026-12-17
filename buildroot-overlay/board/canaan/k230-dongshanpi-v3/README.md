@@ -17,8 +17,9 @@ Hardware defaults:
   to onboard RTL8733BS Wi-Fi, using REG_ON GPIO6 and the standard simple MMC
   power sequencer. The existing RTL8733BS package supplies its driver.
 - GC2093 on physical CSI2 / VVCAM logical slot0, mode 0, I2C4, reset GPIO21,
-  and SoC MCLK1 on GPIO13. I2C aliases retain their hardware bus numbers.
-  Other MIPI slots are disabled.
+  and SoC MCLK1 on GPIO13. The reset pin is on `camera-port`, not on `mipi.0`.
+  `k230_sensor.ko` scans that port. I2C aliases retain their hardware bus
+  numbers. Other MIPI slots are disabled. This image stays 2-lane.
 - The existing ST7701 480 x 640 panel sequence/timings, two DSI lanes, reset
   GPIO22 and active-low backlight GPIO25. Applications can use existing DRM
   rotation for landscape output; the RTOS/MicroPython display defaults are
@@ -26,11 +27,9 @@ Hardware defaults:
 - The existing FT5306-compatible touch binding at I2C3 address 0x38, interrupt
   GPIO23, reset GPIO24 and a 480 x 640 coordinate range.
 
-The default camera intentionally follows the upstream-supported CSI2 GC2093
-configuration. This does not add the RTOS OV13850 four-lane modes to Linux.
-No LT6911C, camera/ISP, Wi-Fi or panel driver implementation changes are included.
-Only board DTS/configuration, a kernel configuration fragment, the selector note
-and this documentation are added or changed.
+The default camera intentionally follows the CSI2 GC2093 configuration.
+OV13850 4-lane is a separate board dts (CSI0 `data-lanes = <1 2 3 4>`, CSI1
+disabled), not this image.
 
 The toolchain path follows the official SDK convention under `/opt/toolchain`;
 select another path with `make menuconfig` if needed. Use the SDK's normal eMMC

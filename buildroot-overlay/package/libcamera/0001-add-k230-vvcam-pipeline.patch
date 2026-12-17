@@ -389,6 +389,8 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +
 +#include <linux/videodev2.h>
 +
++#define K230_SENSOR_TYPE_TABLE
++#include "k230_sensor_types.h"
 +#include "vvcam_cid.h"
 +
 +#include <map>
@@ -447,10 +449,13 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +	 * match a mode and validate() rejects it.
 +	 */
 +	int setSensorTarget(uint32_t enable, uint32_t width, uint32_t height,
-+			    uint32_t fps)
++			    uint32_t fps, bool hdr)
 +	{
 +		v4l2_ext_control ctrl[4] = {};
 +		v4l2_ext_controls ctrls = {};
++
++		if (hdr)
++			fps |= 0x80000000u;
 +
 +		ctrl[0].id = VVCAM_CID_SENSOR_ENABLE;
 +		ctrl[0].value = static_cast<int32_t>(enable);
@@ -528,72 +533,24 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +};
 +
 +/*
-+ * Supported sensor modes. Add a sensor here when package/vvcam/src/<name>.c
-+ * gains one. width/height/fps must match that file's modes[] and
-+ * ae_info.cur_fps. If the driver lists the same WxH@fps twice for different
-+ * mclks, keep one row: -S cannot select between them, and the daemon uses
-+ * the first match.
++ * Supported sensor modes. Modes come from k230_sensor_types.h, the same
++ * list the kernel uses. lanes == 4 is CSI0 only. An HDR row that shares
++ * WxH@fps is selected with SensorConfiguration::binning.binX above 1.
++ * binning.binY above 1 selects the 4-lane row. The default binning of
++ * 1 keeps the 2-lane linear row.
 + *
 + * The name is the string in /proc/vsi/isp_subdev* ("sensor   : <name>"),
 + * which is also vvcam_sensor.name. This table is read at match(), before
 + * any format ioctl, so it does not create an ISP pipeline.
 + */
-+struct SensorMode {
-+	unsigned int width;
-+	unsigned int height;
-+	unsigned int fps;
-+};
-+
 +struct SensorSupport {
 +	const char *name;
-+	const SensorMode *modes;
-+	unsigned int count;
 +};
 +
-+static constexpr SensorMode kGc2093Modes[] = {
-+	{ 1920, 1080, 30 },
-+	{ 1920, 1080, 60 },
-+	{ 1280, 960, 90 },
-+	{ 1280, 720, 90 },
-+	{ 1920, 1080, 15 },
-+};
-+
-+static constexpr SensorMode kGc2053Modes[] = {
-+	{ 1920, 1080, 30 },
-+	{ 1280, 960, 50 },
-+	{ 1280, 720, 60 },
-+};
-+
-+static constexpr SensorMode kOv5647Modes[] = {
-+	{ 1920, 1080, 30 },
-+	{ 2592, 1944, 10 },
-+	{ 1280, 960, 45 },
-+	{ 1280, 720, 60 },
-+	{ 640, 480, 90 },
-+};
-+
-+static constexpr SensorMode kOv13850Modes[] = {
-+	{ 3840, 2160, 7 },
-+};
-+
-+static constexpr SensorMode kImx335Modes[] = {
-+	{ 1920, 1080, 30 },
-+	{ 2592, 1944, 30 },
-+};
-+
-+static constexpr SensorMode kBf3238Modes[] = {
-+	{ 1920, 1080, 30 },
-+	{ 1280, 960, 30 },
-+};
-+
-+static constexpr SensorSupport kSensors[] = {
-+	{ "gc2093", kGc2093Modes, std::size(kGc2093Modes) },
-+	{ "gc2053", kGc2053Modes, std::size(kGc2053Modes) },
-+	{ "ov5647", kOv5647Modes, std::size(kOv5647Modes) },
-+	{ "ov13850", kOv13850Modes, std::size(kOv13850Modes) },
-+	{ "imx335", kImx335Modes, std::size(kImx335Modes) },
-+	{ "bf3238", kBf3238Modes, std::size(kBf3238Modes) },
-+};
++static unsigned int modeFps(const struct k230_sensor_type_info &mode)
++{
++	return mode.fps_x1000 / 1000;
++}
 +
 +static constexpr unsigned int kMinWidth = 32;
 +static constexpr unsigned int kMinHeight = 16;
@@ -607,22 +564,85 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +
 +static const SensorSupport *findSensor(const std::string &name)
 +{
-+	for (const SensorSupport &sensor : kSensors) {
-+		if (name == sensor.name)
-+			return &sensor;
++	static SensorSupport found[K230_SENSOR_TYPE_COUNT];
++	static unsigned int nfound;
++
++	for (unsigned int i = 0; i < nfound; i++) {
++		if (name == found[i].name)
++			return &found[i];
++	}
++	for (unsigned int i = 0; i < K230_SENSOR_TYPE_N; i++) {
++		if (name != k230_sensor_types[i].sensor)
++			continue;
++		if (nfound >= K230_SENSOR_TYPE_COUNT)
++			return nullptr;
++		found[nfound].name = k230_sensor_types[i].sensor;
++		return &found[nfound++];
++	}
++	return nullptr;
++}
++
++static const struct k230_sensor_type_info *firstMode(const SensorSupport *sensor)
++{
++	for (unsigned int i = 0; i < K230_SENSOR_TYPE_N; i++) {
++		if (sensor->name == k230_sensor_types[i].sensor)
++			return &k230_sensor_types[i];
 +	}
 +	return nullptr;
 +}
 +
 +static Size largestMode(const SensorSupport *sensor)
 +{
-+	Size size{ sensor->modes[0].width, sensor->modes[0].height };
++	Size size{ 0, 0 };
 +
-+	for (unsigned int i = 1; i < sensor->count; i++) {
-+		size.width = std::max(size.width, sensor->modes[i].width);
-+		size.height = std::max(size.height, sensor->modes[i].height);
++	for (unsigned int i = 0; i < K230_SENSOR_TYPE_N; i++) {
++		const struct k230_sensor_type_info &mode = k230_sensor_types[i];
++
++		if (sensor->name != mode.sensor)
++			continue;
++		size.width = std::max(size.width, mode.width);
++		size.height = std::max(size.height, mode.height);
 +	}
 +	return size;
++}
++
++/*
++ * wantHdr selects the hdr row. want4Lane selects lanes == 4, which is
++ * CSI0 only. A unique fps match is used when the requested kind is absent.
++ */
++static const struct k230_sensor_type_info *
++findMode(const SensorSupport *sensor, const Size &size, unsigned int fps,
++	 bool wantHdr, bool want4Lane)
++{
++	const struct k230_sensor_type_info *plain = nullptr;
++	const struct k230_sensor_type_info *hdr = nullptr;
++	const struct k230_sensor_type_info *lane4 = nullptr;
++	const struct k230_sensor_type_info *only = nullptr;
++
++	for (unsigned int i = 0; i < K230_SENSOR_TYPE_N; i++) {
++		const struct k230_sensor_type_info &mode = k230_sensor_types[i];
++
++		if (sensor->name != mode.sensor ||
++		    mode.width != size.width || mode.height != size.height ||
++		    modeFps(mode) != fps)
++			continue;
++		only = &mode;
++		if (mode.hdr)
++			hdr = &mode;
++		else if (mode.lanes == 4)
++			lane4 = &mode;
++		else if (!plain)
++			plain = &mode;
++	}
++	if (wantHdr && want4Lane)
++		return (hdr && hdr->lanes == 4) ? hdr : nullptr;
++	if (wantHdr)
++		return hdr ? hdr : only;
++	if (want4Lane)
++		return lane4 ? lane4 : only;
++	if (plain)
++		return plain;
++	return only;
 +}
 +
 +static const std::vector<PixelFormat> &supportedFormats()
@@ -808,25 +828,23 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +	 * SensorConfiguration has no frame-rate field. It is not bit depth.
 +	 * With no target, the daemon keeps mode 0 of this sensor.
 +	 */
-+	const SensorMode *active = &sensor_->modes[0];
++	const struct k230_sensor_type_info *active = firstMode(sensor_);
++	if (!active)
++		return Invalid;
 +	if (sensorConfig) {
 +		const Size &size = sensorConfig->outputSize;
-+		const SensorMode *found = nullptr;
++		const struct k230_sensor_type_info *found = nullptr;
 +		if (sensorConfig->isValid()) {
-+			for (unsigned int i = 0; i < sensor_->count; i++) {
-+				const SensorMode &mode = sensor_->modes[i];
-+				if (mode.width == size.width &&
-+				    mode.height == size.height &&
-+				    mode.fps == sensorConfig->bitDepth) {
-+					found = &mode;
-+					break;
-+				}
-+			}
++			found = findMode(sensor_, size, sensorConfig->bitDepth,
++					 sensorConfig->binning.binX > 1,
++					 sensorConfig->binning.binY > 1);
 +		}
 +		if (!found) {
 +			LOG(VVCAM, Error)
 +				<< sensor_->name << " has no sensor mode "
-+				<< size << "@" << sensorConfig->bitDepth;
++				<< size << "@" << sensorConfig->bitDepth
++				<< (sensorConfig->binning.binX > 1 ? " hdr" : "")
++				<< (sensorConfig->binning.binY > 1 ? " csi0" : "");
 +			return Invalid;
 +		}
 +		active = found;
@@ -851,10 +869,10 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +	unsigned int width = alignUp(requested.width, 16);
 +	unsigned int height = alignUp(requested.height, 8);
 +
-+	if (width > active->width)
-+		width = active->width;
-+	if (height > active->height)
-+		height = active->height;
++	/*
++	 * The ISP scaler can enlarge or shrink. Do not clamp to the sensor
++	 * mode; that matches the kernel and the RTOS driver.
++	 */
 +	if (width < kMinWidth)
 +		width = kMinWidth;
 +	if (height < kMinHeight)
@@ -876,8 +894,9 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +		LOG(VVCAM, Info)
 +			<< "Adjust size from " << requested
 +			<< " to " << cfg.size
-+			<< " (align 16x8, clamp 32x16.."
-+			<< active->width << "x" << active->height << ")";
++			<< " (align 16x8, min 32x16, sensor "
++			<< active->width << "x" << active->height
++			<< "@" << modeFps(*active) << ")";
 +		status = Adjusted;
 +	}
 +
@@ -905,17 +924,19 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +	if (!supported)
 +		return config;
 +
-+	const SensorMode &deflt = data->sensor_->modes[0];
++	const struct k230_sensor_type_info *deflt = firstMode(data->sensor_);
++	if (!deflt)
++		return config;
 +	StreamConfiguration cfg(streamFormats(data->sensor_));
 +	cfg.pixelFormat = formats::NV12;
-+	cfg.size = { deflt.width, deflt.height };
++	cfg.size = { deflt->width, deflt->height };
 +	cfg.bufferCount = 4;
 +	config->addConfiguration(cfg);
 +	config->validate();
 +
 +	LOG(VVCAM, Debug)
 +		<< "Generated " << cfg.pixelFormat << " "
-+		<< deflt.width << "x" << deflt.height
++		<< deflt->width << "x" << deflt->height
 +		<< " for camera " << camera->id()
 +		<< " node " << data->video_.deviceNode();
 +
@@ -934,10 +955,16 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +	int ret;
 +	if (config->sensorConfig) {
 +		const SensorConfiguration &sensor = *config->sensorConfig;
++		const bool wantHdr = sensor.binning.binX > 1;
++		const struct k230_sensor_type_info *mode =
++			findMode(data->sensor_, sensor.outputSize,
++				 sensor.bitDepth, wantHdr,
++				 sensor.binning.binY > 1);
 +		/* sensor.bitDepth is fps. See validate(). */
 +		ret = data->video_.setSensorTarget(1, sensor.outputSize.width,
 +						   sensor.outputSize.height,
-+						   sensor.bitDepth);
++						   sensor.bitDepth,
++						   mode && mode->hdr);
 +		if (ret) {
 +			LOG(VVCAM, Error)
 +				<< "Failed to set sensor target: " << strerror(-ret);
@@ -945,9 +972,10 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +		}
 +		LOG(VVCAM, Info)
 +			<< "Sensor mode " << sensor.outputSize
-+			<< "@" << sensor.bitDepth;
++			<< "@" << sensor.bitDepth
++			<< ((mode && mode->hdr) ? " hdr" : "");
 +	} else {
-+		ret = data->video_.setSensorTarget(0, 0, 0, 0);
++		ret = data->video_.setSensorTarget(0, 0, 0, 0, false);
 +		if (ret) {
 +			LOG(VVCAM, Error)
 +				<< "Failed to clear sensor target: " << strerror(-ret);
@@ -1466,7 +1494,7 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +		LOG(VVCAM, Error)
 +			<< entity->name() << " port " << port
 +			<< " sensor '" << sensorName
-+			<< "' is not in kSensors. Add its modes next to the other sensors in vvcam.cpp";
++			<< "' is not in k230_sensor_types.h";
 +		return false;
 +	}
 +
@@ -1513,6 +1541,17 @@ diff -Naur libcamera-v0.7.2/src/libcamera/pipeline/vvcam/vvcam.cpp libcamera-v0.
 +
 +	LOG(VVCAM, Info) << "Registered " << id << " on " << node
 +			 << " sensor " << sensor->name;
++	for (unsigned int i = 0; i < K230_SENSOR_TYPE_N; i++) {
++		const struct k230_sensor_type_info &mode = k230_sensor_types[i];
++
++		if (sensor->name != mode.sensor)
++			continue;
++		LOG(VVCAM, Info) << sensor->name << " mode " << mode.type
++				 << " " << mode.width << "x" << mode.height
++				 << "@" << modeFps(mode)
++				 << (mode.lanes == 4 ? " csi0" : "")
++				 << (mode.hdr ? " hdr" : "");
++	}
 +	return true;
 +}
 +

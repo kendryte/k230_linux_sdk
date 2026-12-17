@@ -9,188 +9,17 @@ had drifted from it (DDR size, i2c aliases, 1 vs 3 camera slots, and a
 stray compatible string pulled in from the v3 symlink target). This
 replaces k230-canmv-lckfb.dts with the former -lcd content as a real
 file, plus the lt9611 bridge and hdmi-connector added back in, present
-but disabled. U-Boot's ft_board_setup() probes i2c3 and switches
-between them, same as k230-canmv-01studio.
-
-k230-canmv-lckfb-lcd.dts and k230-canmv-lckfb-lcd-ili9881.dts are
-removed: the former is folded in above, the latter (an ili9881 panel
-variant) was never referenced by any defconfig, Makefile, or script -
-nothing built it. display-ili9881-800x1280.dtsi itself is kept,
-unused, alongside the project's other display-*.dtsi panel includes,
-in case an ili9881-equipped board needs it later.
+but disabled. The LCD stays the original st7701 480x800 panel,
+including its init sequence and timings. U-Boot's ft_board_setup()
+probes i2c3 and switches between LCD and HDMI, same as
+k230-canmv-01studio.
 ---
- .../canaan/k230-canmv-lckfb-lcd-ili9881.dts   | 158 ----------
  .../boot/dts/canaan/k230-canmv-lckfb-lcd.dts  | 211 -------------
- .../boot/dts/canaan/k230-canmv-lckfb.dts      | 276 +++++++++++++++++-
- 3 files changed, 275 insertions(+), 370 deletions(-)
- delete mode 100755 arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
+ .../boot/dts/canaan/k230-canmv-lckfb.dts      | 253 +++++++++++++++++
+ 2 files changed, 253 insertions(+), 212 deletions(-)
  delete mode 100755 arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd.dts
  mode change 120000 => 100755 arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts
 
-diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-deleted file mode 100755
-index 317aa35..0000000
---- a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-+++ /dev/null
-@@ -1,158 +0,0 @@
--// SPDX-License-Identifier: GPL-2.0 OR MIT
--/*
-- * Copyright (C) 2024 Yangyu Chen <cyy@cyyself.name>
-- */
--
--#include "k230.dtsi"
--
--#include "display-ili9881-800x1280.dtsi"
--
--/ {
--	model = "Canaan CanMV-K230";
--	compatible = "canaan,canmv-k230", "canaan,kendryte-k230","k230_canmv_lckfb";
--
--	aliases {
--		serial3 = &uart3;
--		mmc0 = &mmc_sd0;
--		mmc1 = &mmc_sd1;
--		i2c0 = &i2c0;
--		i2c1 = &i2c1;
--		i2c3 = &i2c3;
--		i2c4 = &i2c4;
--	};
--
--	chosen {
--		stdout-path = "serial0:115200n8";
--	};
--
--	ddr: memory@0 {
--		device_type = "memory";
--		reg = <0x0 0x0 0x0 0x20000000>;
--	};
--
--	sound {
--		status                      = "okay";
--		compatible                  = "canaan,k230-audio-inno";
--		canaan,model                = "K230_I2S_INNO";
--		canaan,k230-i2s-controller  = <&i2s>;
--		canaan,k230-audio-codec     = <&inno_codec>;
--	};
--};
--
--&uart0 {
--	status = "okay";
--};
--
--&uart3 {
--	status = "okay";
--};
--
--&mmc_sd1{
--	status = "okay";
--	no-1-8-v;
--	cap-sd-highspeed;
--	mshc_ctrl_r = <0x00>;
--	no-sdio;
--};
--
--&usb0 {
--	status = "okay";
--};
--
--&usb1 {
--	status = "okay";
--};
--
--&i2c0 {
--	status = "okay";
--};
--
--&i2c1 {
--	status = "okay";
--};
--
--&i2c3 {
--	status = "okay";
--	touchscreen@38 {
--		compatible = "edt,edt-ft5306";
--		reg = <0x38>;
--		reset-gpios = <&gpio0_ports 24 GPIO_ACTIVE_LOW>;
--		interrupt-parent = <&gpio0_ports>;
--		interrupts = <23 IRQ_TYPE_EDGE_FALLING>;
--	};
--};
--
--&i2c4 {
--	status = "okay";
--};
--
--/* CSI2 default single-cam; CSI0/CSI1 prewritten disabled.
-- *   slot0 / mipi.0 = physical CSI2 (ON)
-- *   slot1 / mipi.1 = physical CSI0 (disabled; set status="okay" to enable)
-- *   slot2 / mipi.2 = physical CSI1 (disabled; set status="okay" to enable)
-- * Sensor count = continuous (devN-sensor-name AND mipi.N okay).
-- * Enable corresponding &i2cX when enabling a slot.
-- */
--&mipi0 {
--	/* CSI2 -> logical slot0 */
--	id = <2>;
--	reg = <0x0 0x9000a800 0x0 0x800>;
--	interrupts = <121 IRQ_TYPE_LEVEL_HIGH>;
--	resets = <&sysctl_reset K230_RESET_CSI2_REG_OFFSET K230_RESET_CSI2_TYPE
--			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
--		 <&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
--			  K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
--	reset-gpios = <&gpio0_ports 13 GPIO_ACTIVE_HIGH>;
--	status = "okay";
--};
--
--&mipi1 {
--	/* CSI0 -> logical slot1; disabled by default */
--	id = <0>;
--	reg = <0x0 0x90009800 0x0 0x800>;
--	interrupts = <115 IRQ_TYPE_LEVEL_HIGH>;
--	resets = <&sysctl_reset K230_RESET_CSI0_REG_OFFSET K230_RESET_CSI0_TYPE
--			  K230_RESET_CSI0_DONE_BIT K230_RESET_CSI0_ASSERT_BIT>,
--		 <&sysctl_reset K230_RESET_M0_REG_OFFSET K230_RESET_M0_TYPE
--			  K230_RESET_M0_DONE_BIT K230_RESET_M0_ASSERT_BIT>;
--	status = "disabled";
--};
--
--&mipi2 {
--	/* CSI1 -> logical slot2; disabled by default */
--	id = <1>;
--	reg = <0x0 0x9000a000 0x0 0x800>;
--	interrupts = <118 IRQ_TYPE_LEVEL_HIGH>;
--	resets = <&sysctl_reset K230_RESET_CSI1_REG_OFFSET K230_RESET_CSI1_TYPE
--			  K230_RESET_CSI1_DONE_BIT K230_RESET_CSI1_ASSERT_BIT>,
--		 <&sysctl_reset K230_RESET_M1_REG_OFFSET K230_RESET_M1_TYPE
--			  K230_RESET_M1_DONE_BIT K230_RESET_M1_ASSERT_BIT>;
--	status = "disabled";
--};
--
--&v4l2isp {
--	/*
--	 * Pre-write three sensors; only enabled mipi.N slots count.
--	 * With mipi1/mipi2 disabled: 1 cam / 3 video nodes.
--	 */
--	dev0-sensor-name = "gc2093";
--	dev0-sensor-mode = <0>;
--	dev0-sensor-i2c-bus = <4>; /* CSI2 */
--	dev1-sensor-name = "gc2093";
--	dev1-sensor-mode = <0>;
--	dev1-sensor-i2c-bus = <0>; /* CSI0 */
--	dev2-sensor-name = "gc2093";
--	dev2-sensor-mode = <0>;
--	dev2-sensor-i2c-bus = <1>; /* CSI1 */
--};
--&mmc_sd0 {
--	status = "okay";
--	no-1-8-v;
--	rx_delay_line = <0x0d>;
--	tx_delay_line = <0xc0>;
--};
--
--&lcd {
--	dsi_reset-gpios = <&gpio0_ports 22 GPIO_ACTIVE_HIGH>;
--	backlight_gpio-gpios = <&gpio0_ports 25 GPIO_ACTIVE_HIGH>;
--};
 diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd.dts b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd.dts
 deleted file mode 100755
 index bfafbc2..0000000
@@ -421,30 +250,24 @@ new file mode 100755
 index 0000000..2d5ea8e
 --- /dev/null
 +++ b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,253 @@
 +// SPDX-License-Identifier: GPL-2.0 OR MIT
 +/*
 + * Copyright (C) 2024 Yangyu Chen <cyy@cyyself.name>
 + */
 +
 +/*
-+ * One dtb for both display options.  It is wired for the LCD (st7701 panel
-+ * + ft5x06 touch on i2c3); the lt9611 HDMI bridge and connector are present
-+ * but disabled. U-Boot's ft_board_setup() probes i2c3 at boot and, when
-+ * HDMI is attached, re-points dsi port@1 at the lt9611, enables it and
-+ * deletes the panel/touch nodes (they share gpio24). Otherwise it deletes
-+ * the HDMI nodes. See board/canaan/common/k230_board_common.c.
++ * One dtb for both display options.  It is wired for the LCD (st7701
++ * 480x800 panel from display-st7701-480x800.dtsi, ft5x06 touch on
++ * i2c3); the lt9611 HDMI bridge and connector are present but disabled.
++ * U-Boot's ft_board_setup() probes i2c3 at boot and, when HDMI is
++ * attached, re-points dsi port@1 at the lt9611, enables it and deletes
++ * the panel/touch nodes (they share gpio24). Otherwise it deletes the
++ * HDMI nodes. See board/canaan/common/k230_board_common.c.
 + *
-+ * This merges the old k230-canmv-lckfb.dts (HDMI) and
-+ * k230-canmv-lckfb-lcd.dts (LCD); the two had drifted apart (DDR size,
-+ * i2c aliases, camera config), so this keeps the lcd variant's settings
-+ * as the baseline for both.
-+ *
-+ * k230-canmv-lckfb-lcd-ili9881.dts (an ili9881 panel variant, never
-+ * wired into any defconfig) was removed as dead code; see git history
-+ * if an ili9881-equipped board needs reviving. display-ili9881-800x1280.dtsi
-+ * itself is kept, unused, alongside the project's other display-*.dtsi
-+ * panel includes.
++ * Board-specific LCD GPIOs stay in &lcd below. Panel init sequence and
++ * display timings are the original st7701 480x800 values from
++ * k230-canmv-lckfb-lcd.dts.
 + */
 +#include "k230.dtsi"
 +#include "display-st7701-480x800.dtsi"
@@ -571,12 +394,11 @@ index 0000000..2d5ea8e
 +&i2c4 {
 +	status = "okay";
 +};
-+/* CSI2 default single-cam; CSI0/CSI1 prewritten disabled.
-+ *   slot0 / mipi.0 = physical CSI2 (ON)
-+ *   slot1 / mipi.1 = physical CSI0 (disabled; set status="okay" to enable)
-+ *   slot2 / mipi.2 = physical CSI1 (disabled; set status="okay" to enable)
++/* Three 2-lane CSI connectors. None is wired to a SoC MCLK pin.
++ *   slot0 / mipi.0 = physical CSI2, I2C4, reset GPIO13
++ *   slot1 / mipi.1 = physical CSI0, I2C0
++ *   slot2 / mipi.2 = physical CSI1, I2C1
 + * Sensor count = continuous (devN-sensor-name AND mipi.N okay).
-+ * Enable corresponding &i2cX when enabling a slot.
 + */
 +&mipi0 {
 +	/* CSI2 -> logical slot0 */
@@ -592,7 +414,7 @@ index 0000000..2d5ea8e
 +};
 +
 +&mipi1 {
-+	/* CSI0 -> logical slot1; disabled by default */
++	/* CSI0 -> logical slot1 */
 +	id = <0>;
 +	reg = <0x0 0x90009800 0x0 0x800>;
 +	interrupts = <115 IRQ_TYPE_LEVEL_HIGH>;
@@ -600,11 +422,11 @@ index 0000000..2d5ea8e
 +			  K230_RESET_CSI0_DONE_BIT K230_RESET_CSI0_ASSERT_BIT>,
 +		 <&sysctl_reset K230_RESET_M0_REG_OFFSET K230_RESET_M0_TYPE
 +			  K230_RESET_M0_DONE_BIT K230_RESET_M0_ASSERT_BIT>;
-+	status = "disabled";
++	status = "okay";
 +};
 +
 +&mipi2 {
-+	/* CSI1 -> logical slot2; disabled by default */
++	/* CSI1 -> logical slot2 */
 +	id = <1>;
 +	reg = <0x0 0x9000a000 0x0 0x800>;
 +	interrupts = <118 IRQ_TYPE_LEVEL_HIGH>;
@@ -612,24 +434,9 @@ index 0000000..2d5ea8e
 +			  K230_RESET_CSI1_DONE_BIT K230_RESET_CSI1_ASSERT_BIT>,
 +		 <&sysctl_reset K230_RESET_M1_REG_OFFSET K230_RESET_M1_TYPE
 +			  K230_RESET_M1_DONE_BIT K230_RESET_M1_ASSERT_BIT>;
-+	status = "disabled";
++	status = "okay";
 +};
 +
-+&v4l2isp {
-+	/*
-+	 * Pre-write three sensors; only enabled mipi.N slots count.
-+	 * With mipi1/mipi2 disabled: 1 cam / 3 video nodes.
-+	 */
-+	dev0-sensor-name = "gc2093";
-+	dev0-sensor-mode = <0>;
-+	dev0-sensor-i2c-bus = <4>; /* CSI2 */
-+	dev1-sensor-name = "gc2093";
-+	dev1-sensor-mode = <0>;
-+	dev1-sensor-i2c-bus = <0>; /* CSI0 */
-+	dev2-sensor-name = "gc2093";
-+	dev2-sensor-mode = <0>;
-+	dev2-sensor-i2c-bus = <1>; /* CSI1 */
-+};
 +&lcd {
 +	dsi_reset-gpios = <&gpio0_ports 22 GPIO_ACTIVE_HIGH>;
 +	backlight_gpio-gpios = <&gpio0_ports 25 GPIO_ACTIVE_HIGH>;
@@ -697,6 +504,3 @@ index 0000000..2d5ea8e
 +	rx_delay_line = <0x0d>;
 +	tx_delay_line = <0xc0>;
 +};
--- 
-2.43.0
-

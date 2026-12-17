@@ -7,6 +7,13 @@
  *   cproc manual:   VVCAM_ISP_CID_CPROC_ENABLE / MODE / MANU_*
  * libcamera's vvcam pipeline includes this header. It is copied next to
  * vvcam.cpp after the pipeline patch is applied.
+ *
+ * Ranges in use, kept apart from k230_sensor_uapi.h:
+ *   0x00980900              scene dir/mode and sensor target
+ *   USER_BASE + 0x1180      sensor HDR exposure / analogue gain
+ *   USER_BASE + 0x2100      AWB enable
+ *   USER_BASE + 0x2900      cproc
+ * Do not allocate a new control inside one of those blocks.
  */
 #pragma once
 
@@ -20,6 +27,7 @@
 #define VVCAM_CID_SENSOR_WIDTH  (VVCAM_CID_SENSOR_BASE + 3)
 #define VVCAM_CID_SENSOR_HEIGHT (VVCAM_CID_SENSOR_BASE + 4)
 #define VVCAM_CID_SENSOR_FPS    (VVCAM_CID_SENSOR_BASE + 5)
+#define VVCAM_CID_SENSOR_LANES  (VVCAM_CID_SENSOR_BASE + 6)
 
 #define VVCAM_CID_AWB_ENABLE (V4L2_CID_USER_BASE + 0x2100)
 

@@ -23,7 +23,7 @@
 /*
  * vvcam private controls that pin the sensor's output mode. The definitive
  * copy of these lives in
- * package/vvcam/v4l2-drm/include/vvcam_sensor_target.h; they are repeated
+ * package/vvcam/apps/v4l2-drm/include/vvcam_sensor_target.h; they are repeated
  * here rather than included so that this demo keeps building without the
  * vvcam staging headers.
  */

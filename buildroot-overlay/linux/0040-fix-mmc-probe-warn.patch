@@ -7,7 +7,6 @@ Subject: [PATCH] fix mmc probe warn
  arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi.dts        | 1 +
  arch/riscv/boot/dts/canaan/k230-canmv-gt6700.dts            | 5 +++++
  arch/riscv/boot/dts/canaan/k230-canmv-lcd.dts               | 1 +
- arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts | 1 +
  arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd.dts         | 1 +
  arch/riscv/boot/dts/canaan/k230-canmv-v3-lcd.dts            | 1 +
  arch/riscv/boot/dts/canaan/k230-canmv-v3.dts                | 1 +
@@ -15,7 +14,7 @@ Subject: [PATCH] fix mmc probe warn
  arch/riscv/boot/dts/canaan/k230-evb.dts                     | 4 ++++
  arch/riscv/boot/dts/canaan/k230d-canmv-junroc-ai-cam.dts    | 1 +
  arch/riscv/boot/dts/canaan/k230d-canmv.dts                  | 1 +
- 11 files changed, 18 insertions(+)
+ 10 files changed, 17 insertions(+)
 
 diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi.dts b/arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi.dts
 index 186db7175..a7dae5b3e 100644
@@ -57,18 +56,6 @@ index 4e2a3a832..96ac2a736 100644
 --- a/arch/riscv/boot/dts/canaan/k230-canmv-lcd.dts
 +++ b/arch/riscv/boot/dts/canaan/k230-canmv-lcd.dts
 @@ -47,6 +47,7 @@ &mmc_sd1{
- 	no-1-8-v;
- 	cap-sd-highspeed;
- 	mshc_ctrl_r = <0x00>;
-+	no-sdio;
- };
- 
- &usb0 {
-diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-index 1e61e60d7..317aa3532 100755
---- a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-+++ b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-@@ -52,6 +52,7 @@ &mmc_sd1{
  	no-1-8-v;
  	cap-sd-highspeed;
  	mshc_ctrl_r = <0x00>;

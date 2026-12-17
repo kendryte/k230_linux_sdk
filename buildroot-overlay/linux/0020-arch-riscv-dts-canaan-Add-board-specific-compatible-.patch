@@ -12,12 +12,11 @@ Subject: [PATCH] arch: riscv: dts: canaan: Add board-specific compatible
  .../dts/canaan/k230-canmv-01studio-lcd.dts    | 35 ++++++++++++++--
  .../boot/dts/canaan/k230-canmv-01studio.dts   | 42 ++++++++++++++++++-
  arch/riscv/boot/dts/canaan/k230-canmv-lcd.dts |  2 +-
- .../canaan/k230-canmv-lckfb-lcd-ili9881.dts   |  2 +-
  .../boot/dts/canaan/k230-canmv-lckfb-lcd.dts  |  2 +-
  .../boot/dts/canaan/k230-canmv-v3-lcd.dts     |  2 +-
  arch/riscv/boot/dts/canaan/k230-canmv-v3.dts  |  2 +-
  arch/riscv/boot/dts/canaan/k230.dtsi          |  3 ++
- 8 files changed, 81 insertions(+), 9 deletions(-)
+ 7 files changed, 80 insertions(+), 8 deletions(-)
 
 diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-01studio-lcd.dts b/arch/riscv/boot/dts/canaan/k230-canmv-01studio-lcd.dts
 index 2147ebf19..dee99d181 100755
@@ -140,19 +139,6 @@ index ec8bce44e..91cd127ef 100644
 --- a/arch/riscv/boot/dts/canaan/k230-canmv-lcd.dts
 +++ b/arch/riscv/boot/dts/canaan/k230-canmv-lcd.dts
 @@ -8,7 +8,7 @@
- 
- / {
- 	model = "Canaan CanMV-K230";
--	compatible = "canaan,canmv-k230", "canaan,kendryte-k230";
-+	compatible = "canaan,canmv-k230", "canaan,kendryte-k230","k230_canmv_lckfb";
- 
- 	aliases {
- 		serial3 = &uart3;
-diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-index 48c254620..9a966b699 100755
---- a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-+++ b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb-lcd-ili9881.dts
-@@ -9,7 +9,7 @@
  
  / {
  	model = "Canaan CanMV-K230";

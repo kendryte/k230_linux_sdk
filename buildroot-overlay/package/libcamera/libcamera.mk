@@ -139,6 +139,8 @@ LIBCAMERA_POST_BUILD_HOOKS += LIBCAMERA_BUILD_STRIP_IPA_SO
 define LIBCAMERA_COPY_VVCAM_CID
 	cp $(dir $(LIBCAMERA_PKGDIR))vvcam/include/vvcam_cid.h \
 		$(@D)/src/libcamera/pipeline/vvcam/vvcam_cid.h
+	cp $(dir $(LIBCAMERA_PKGDIR))vvcam/include/k230_sensor_types.h \
+		$(@D)/src/libcamera/pipeline/vvcam/k230_sensor_types.h
 endef
 LIBCAMERA_POST_PATCH_HOOKS += LIBCAMERA_COPY_VVCAM_CID
 

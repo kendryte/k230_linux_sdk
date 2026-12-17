@@ -1,0 +1,1105 @@
+From: K230 sensor bring-up <sensor@local>
+Subject: [PATCH] riscv: dts: describe sensors on camera-port nodes
+
+The ISP node no longer carries a sensor name, mode, I2C bus or sink
+ports. Each board describes that on camera-port under /cameras, and
+the unused v4l2isp node is removed.
+
+diff --git a/arch/riscv/boot/dts/canaan/Makefile b/arch/riscv/boot/dts/canaan/Makefile
+--- a/arch/riscv/boot/dts/canaan/Makefile
++++ b/arch/riscv/boot/dts/canaan/Makefile
+@@ -5,6 +5,7 @@ dtb-$(CONFIG_ARCH_CANAAN) += k230-canmv.dtb
+ dtb-$(CONFIG_ARCH_CANAAN) += k230d-canmv.dtb
+ dtb-$(CONFIG_ARCH_CANAAN) += k230-evb.dtb
+ dtb-$(CONFIG_ARCH_CANAAN) += sipeed_maix_bit.dtb
++dtb-$(CONFIG_ARCH_CANAAN) += k230-canmv-01studio-4lane.dtb
+ dtb-$(CONFIG_ARCH_CANAAN) += sipeed_maix_dock.dtb
+ dtb-$(CONFIG_ARCH_CANAAN) += sipeed_maix_go.dtb
+ dtb-$(CONFIG_ARCH_CANAAN) += sipeed_maixduino.dtb
+diff --git a/arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts b/arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts
+--- a/arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts
++++ b/arch/riscv/boot/dts/canaan/bananapi-canmv-k230d-zero.dts
+@@ -64,6 +64,8 @@
+ 
+ &i2c4 {
+ 	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c4_pins>;
+ 	touchscreen@38 {
+ 		compatible = "edt,edt-ft5306";
+ 		reg = <0x38>;
+@@ -105,9 +107,57 @@
+ 	status = "disabled";
+ };
+ 
+-&v4l2isp {
+-	/* BPI defconfig selects imx335. Alias i2c4=&i2c4, so this is /dev/i2c-4. */
+-	dev0-sensor-name = "imx335";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <4>;
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		/* CSI2 connector has no MCLK. Pin 17 is CAM0_GPIO / GPIO62. */
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <2>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <0>;
++			reset-gpios = <&gpio1_ports 30 GPIO_ACTIVE_HIGH>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&cam0_gpio_pins>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
++
++&iomux {
++	i2c4_pins: i2c4-pins {
++		pins = K230_IO7, K230_IO8;
++		function = "alt2";
++		bias-pull-up;
++	};
++
++	cam0_gpio_pins: cam0-gpio-pins {
++		pins = K230_IO62;
++		function = K230_IO62_GPIO62;
++	};
+ };
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-01studio-4lane.dts b/arch/riscv/boot/dts/canaan/k230-canmv-01studio-4lane.dts
+new file mode 100644
+--- /dev/null
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-01studio-4lane.dts
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * 01Studio board wired as one 4-lane connector (CSI0 + PHY1) and one
++ * 2-lane connector (CSI2). CSI1 cannot be used: its PHY is the 4-lane slave.
++ */
++#include "k230-canmv-01studio.dts"
++
++&cam0_out {
++	data-lanes = <1 2 3 4>;
++};
++
++&cam_port1 {
++	status = "disabled";
++};
++
++&mipi2 {
++	status = "disabled";
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-01studio-emmc.dts b/arch/riscv/boot/dts/canaan/k230-canmv-01studio-emmc.dts
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-01studio-emmc.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-01studio-emmc.dts
+@@ -148,7 +148,6 @@
+ 			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
+ 	<&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
+ 		 K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio1_ports 30 GPIO_ACTIVE_HIGH>;
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&cam2_mclk_pins &cam2_rst_pins>;
+ 	status = "okay";
+@@ -162,15 +161,6 @@
+ 	status = "disabled";
+ };
+ 
+-&v4l2isp {
+-	/* alias i2c0=&i2c4 on this board -> use bus 0 for CSI2 sensor */
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <0>;
+-	dev0-sensor-mclk-id = <2>; /* CSI2 -> MCLK3 / GPIO63 */
+-	dev0-sensor-use-chip-clk = <1>;
+-};
+-
+ &iomux {
+ 	cam2_mclk_pins: cam2_mclk_pins {
+ 		pins = K230_IO63;
+@@ -186,3 +176,42 @@
+ 		bias-pull-up;
+ 	};
+ };
++
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <2>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <2>;
++			canaan,mclk-chip-clk = <1>;
++			reset-gpios = <&gpio1_ports 30 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-01studio.dts b/arch/riscv/boot/dts/canaan/k230-canmv-01studio.dts
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-01studio.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-01studio.dts
+@@ -109,6 +109,8 @@
+ 
+ &i2c0 {
+ 	status = "okay";
++	/* CSI0 GC2093. Datasheet SBCL Fscl maximum is 400 kHz. */
++	clock-frequency = <400000>;
+ };
+ 
+ &i2c1 {
+@@ -189,7 +191,6 @@
+ 			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
+ 	<&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
+ 		 K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio1_ports 30 GPIO_ACTIVE_HIGH>;
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&cam2_mclk_pins &cam2_rst_pins>;
+ 	status = "okay";
+@@ -205,8 +206,7 @@
+ 			  K230_RESET_CSI0_DONE_BIT K230_RESET_CSI0_ASSERT_BIT>,
+ 		 <&sysctl_reset K230_RESET_M0_REG_OFFSET K230_RESET_M0_TYPE
+ 			  K230_RESET_M0_DONE_BIT K230_RESET_M0_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 10 GPIO_ACTIVE_HIGH>; /* IO10, RTOS CSI0 reset */
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &mipi2 {
+@@ -218,23 +218,9 @@
+ 			  K230_RESET_CSI1_DONE_BIT K230_RESET_CSI1_ASSERT_BIT>,
+ 		 <&sysctl_reset K230_RESET_M1_REG_OFFSET K230_RESET_M1_TYPE
+ 			  K230_RESET_M1_DONE_BIT K230_RESET_M1_ASSERT_BIT>;
+-	reset-gpios = <&gpio1_ports 12 GPIO_ACTIVE_HIGH>;
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+-&v4l2isp {
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <4>; /* CSI2 */
+-	dev0-sensor-mclk-id = <2>; /* MCLK3 / GPIO63 */
+-	dev0-sensor-use-chip-clk = <1>;
+-	dev1-sensor-name = "gc2093";
+-	dev1-sensor-mode = <0>;
+-	dev1-sensor-i2c-bus = <0>; /* CSI0 */
+-	dev2-sensor-name = "gc2093";
+-	dev2-sensor-mode = <0>;
+-	dev2-sensor-i2c-bus = <1>; /* CSI1 */
+-};
+ &iomux {
+ 	pwm2_pins: pwm2_pins {
+ 		pins = K230_IO46; //io46
+@@ -252,6 +238,18 @@
+ 		pins = K230_IO52;
+ 		function = "alt0";
+ 	};
++	cam0_clk_pins: cam0_clk_pins {
++		pins = K230_IO13;
++		function = K230_IO13_GPIO13;
++	};
++	cam0_rst_pins: cam0_rst_pins {
++		pins = K230_IO10;
++		function = K230_IO10_GPIO10;
++	};
++	cam1_rst_pins: cam1_rst_pins {
++		pins = K230_IO44;
++		function = K230_IO44_GPIO44;
++	};
+ 	cam2_mclk_pins: cam2_mclk_pins {
+ 		pins = K230_IO63;
+ 		function = K230_IO63_M_CLK3;
+@@ -312,3 +310,112 @@
+ 	pinctrl-names = "default";
+     pinctrl-0 = <&i2c2_pins>;
+ };
++
++/*
++ * One node per CSI. CSI2 feeds ISP pad 0, CSI0 feeds pad 5, CSI1 feeds
++ * pad 10. CSI2 pinctrl stays on mipi.0. CSI0 and CSI1 keep the SoC clock gated;
++ * IO13 is GPIO so it is not the CSI0 clock output.
++ */
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		/*
++		 * ISP sink pads are 0, 5 and 10. Pipeline 0 is the existing
++		 * single-camera path, so it stays wired to CSI2.
++		 */
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_csi2_in: endpoint {
++					remote-endpoint = <&cam2_out>;
++				};
++			};
++
++			port@5 {
++				reg = <5>;
++				isp_csi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++
++			port@a {
++				reg = <10>;
++				isp_csi1_in: endpoint {
++					remote-endpoint = <&cam1_out>;
++				};
++			};
++		};
++
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <0>;
++			i2c-bus = <&i2c0>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <0>;
++			reset-gpios = <&gpio0_ports 10 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&cam0_clk_pins &cam0_rst_pins>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_csi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++
++		cam_port1: camera-port@1 {
++			reg = <1>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <1>;
++			i2c-bus = <&i2c1>;
++			canaan,mclk-id = <1>;
++			canaan,mclk-chip-clk = <0>;
++			reset-gpios = <&gpio1_ports 12 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&cam1_rst_pins>;
++			status = "okay";
++
++			port {
++				cam1_out: endpoint {
++					remote-endpoint = <&isp_csi1_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++
++		cam_port2: camera-port@2 {
++			reg = <2>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <2>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <2>;
++			canaan,mclk-chip-clk = <1>;
++			reset-gpios = <&gpio1_ports 30 GPIO_ACTIVE_HIGH>;
++			canaan,ircut-gpios = <&gpio1_ports 20 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			vcm {
++				canaan,candidates = "dw9714p";
++			};
++
++			port {
++				cam2_out: endpoint {
++					remote-endpoint = <&isp_csi2_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi-v3.dts b/arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi-v3.dts
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi-v3.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi-v3.dts
+@@ -105,7 +105,6 @@
+ 			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
+ 		 <&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
+ 			  K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&cam2_mclk_pins>;
+ 	status = "okay";
+@@ -114,15 +113,6 @@
+ &mipi1 { status = "disabled"; };
+ &mipi2 { status = "disabled"; };
+ 
+-&v4l2isp {
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <4>;
+-	dev0-sensor-mclk-id = <0>;
+-	dev0-sensor-use-chip-clk = <1>;
+-	status = "okay";
+-};
+-
+ &iomux {
+ 	wifi_reg_on_pins: wifi-reg-on-pins {
+ 		pins = K230_IO6;
+@@ -148,3 +138,43 @@
+ 		input-enable;
+ 	};
+ };
++
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <2>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <1>;
++			reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi.dts b/arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi.dts
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-dongshanpi.dts
+@@ -105,7 +105,6 @@
+ 			  K230_RESET_M2_TYPE
+ 			  K230_RESET_M2_DONE_BIT
+ 			  K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
+ };
+ &i2c3 {
+ 	status = "okay";
+@@ -136,17 +135,48 @@
+ 	status = "disabled";
+ };
+ 
+-&v4l2isp {
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <0>; /* alias i2c0 = &i2c4 */
+-	dev0-sensor-mclk-id = <0>; /* CSI2 MCLK1 / IO13 */
+-	dev0-sensor-use-chip-clk = <1>;
+-};
+-
+ &iomux {
+ 	cam2_mclk_pins: cam2_mclk_pins {
+ 		pins = K230_IO13;
+ 		function = K230_IO13_M_CLK1;
+ 	};
+ };
++
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <2>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <1>;
++			reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-gt6700.dts b/arch/riscv/boot/dts/canaan/k230-canmv-gt6700.dts
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-gt6700.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-gt6700.dts
+@@ -115,7 +115,6 @@
+ 			  K230_RESET_M2_TYPE
+ 			  K230_RESET_M2_DONE_BIT
+ 			  K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
+ };
+ 
+ &i2c3 {
+@@ -185,17 +184,48 @@
+ 	status = "disabled";
+ };
+ 
+-&v4l2isp {
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <0>; /* alias i2c0 = &i2c4 */
+-	dev0-sensor-mclk-id = <0>; /* MCLK1 / IO13 */
+-	dev0-sensor-use-chip-clk = <1>;
+-};
+-
+ &iomux {
+ 	cam2_mclk_pins: cam2_mclk_pins {
+ 		pins = K230_IO13;
+ 		function = K230_IO13_M_CLK1;
+ 	};
+ };
++
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <2>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <1>;
++			reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts
+@@ -145,7 +145,7 @@
+  *   slot0 / mipi.0 = physical CSI2, I2C4, reset GPIO13
+  *   slot1 / mipi.1 = physical CSI0, I2C0
+  *   slot2 / mipi.2 = physical CSI1, I2C1
+- * Sensor count = continuous (devN-sensor-name AND mipi.N okay).
++ * Sensor count follows continuous camera-port links and okay mipi nodes.
+  */
+ &mipi0 {
+ 	/* CSI2 -> logical slot0 */
+@@ -156,7 +156,6 @@
+ 			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
+ 		 <&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
+ 			  K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 13 GPIO_ACTIVE_HIGH>;
+ 	status = "okay";
+ };
+ 
+@@ -251,3 +250,95 @@
+ 	rx_delay_line = <0x0d>;
+ 	tx_delay_line = <0xc0>;
+ };
++
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_csi2_in: endpoint {
++					remote-endpoint = <&cam2_out>;
++				};
++			};
++
++			port@5 {
++				reg = <5>;
++				isp_csi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++
++			port@a {
++				reg = <10>;
++				isp_csi1_in: endpoint {
++					remote-endpoint = <&cam1_out>;
++				};
++			};
++		};
++
++		/* CSI0, logical slot 1. Original mipi.1 has no reset GPIO. */
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <0>;
++			i2c-bus = <&i2c0>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <0>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_csi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++
++		/* CSI1, logical slot 2. Original mipi.2 has no reset GPIO. */
++		cam_port1: camera-port@1 {
++			reg = <1>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <1>;
++			i2c-bus = <&i2c1>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <0>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam1_out: endpoint {
++					remote-endpoint = <&isp_csi1_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++
++		/* CSI2, logical slot 0. Reset is GPIO13, I2C4. No SoC MCLK. */
++		cam_port2: camera-port@2 {
++			reg = <2>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <2>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <0>;
++			reset-gpios = <&gpio0_ports 13 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam2_out: endpoint {
++					remote-endpoint = <&isp_csi2_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-mrt-lcd.dts b/arch/riscv/boot/dts/canaan/k230-canmv-mrt-lcd.dts
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-mrt-lcd.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-mrt-lcd.dts
+@@ -138,25 +138,9 @@
+ 			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
+ 		 <&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
+ 			  K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 9 GPIO_ACTIVE_HIGH>;
+ 	status = "okay";
+ };
+ 
+-&v4l2isp {
+-	/*
+-	 * Pre-write three sensors; only enabled mipi.N slots count.
+-	 * With mipi1/mipi2 disabled: 1 cam / 3 video nodes.
+-	 */
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <4>; /* CSI0 */
+-	// dev1-sensor-name = "gc2093";
+-	// dev1-sensor-mode = <0>;
+-	// dev1-sensor-i2c-bus = <0>; /* CSI1 */
+-	// dev2-sensor-name = "gc2093";
+-	// dev2-sensor-mode = <0>;
+-	// dev2-sensor-i2c-bus = <1>; /* CSI2 */
+-};
+ &i2c3
+ {
+ 	status = "okay";
+@@ -231,3 +215,42 @@
+ // 	pinctrl-names = "default";
+ //     pinctrl-0 = <&i2c2_pins>;
+ // };
++
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <0>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <1>;
++			reset-gpios = <&gpio0_ports 9 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-v3.dts b/arch/riscv/boot/dts/canaan/k230-canmv-v3.dts
+--- a/arch/riscv/boot/dts/canaan/k230-canmv-v3.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv-v3.dts
+@@ -122,7 +122,6 @@
+ 			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
+ 	<&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
+ 		 K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
+ };
+ 
+ &lcd {
+@@ -165,17 +164,48 @@
+ 	status = "disabled";
+ };
+ 
+-&v4l2isp {
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <0>; /* alias i2c0 = &i2c4 */
+-	dev0-sensor-mclk-id = <0>; /* CSI2 MCLK1 / IO13 */
+-	dev0-sensor-use-chip-clk = <1>;
+-};
+-
+ &iomux {
+ 	cam2_mclk_pins: cam2_mclk_pins {
+ 		pins = K230_IO13;
+ 		function = K230_IO13_M_CLK1;
+ 	};
+ };
++
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <2>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <1>;
++			reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-canmv.dts b/arch/riscv/boot/dts/canaan/k230-canmv.dts
+--- a/arch/riscv/boot/dts/canaan/k230-canmv.dts
++++ b/arch/riscv/boot/dts/canaan/k230-canmv.dts
+@@ -156,7 +156,6 @@
+ };
+ 
+ &mipi0 {
+-	reset-gpios = <&gpio0_ports 0 GPIO_ACTIVE_HIGH>;
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&cam0_mclk_pins>;
+ 	status = "okay";
+@@ -170,17 +169,48 @@
+ 	status = "disabled";
+ };
+ 
+-&v4l2isp {
+-	dev0-sensor-name = "ov5647";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <0>; /* alias i2c0 = &i2c3 */
+-	dev0-sensor-mclk-id = <0>; /* CSI0 MCLK1 / IO13 */
+-	dev0-sensor-use-chip-clk = <1>;
+-};
+-
+ &iomux {
+ 	cam0_mclk_pins: cam0_mclk_pins {
+ 		pins = K230_IO13;
+ 		function = K230_IO13_M_CLK1;
+ 	};
+ };
++
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <0>;
++			i2c-bus = <&i2c3>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <1>;
++			reset-gpios = <&gpio0_ports 0 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230-evb.dts b/arch/riscv/boot/dts/canaan/k230-evb.dts
+--- a/arch/riscv/boot/dts/canaan/k230-evb.dts
++++ b/arch/riscv/boot/dts/canaan/k230-evb.dts
+@@ -124,13 +124,6 @@
+ 	status = "disabled";
+ };
+ 
+-&v4l2isp {
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <0>;
+-};
+-
+-
+ &spi0 {
+ 	status = "okay";
+ 	spi-flash@0 {
+@@ -188,3 +181,50 @@
+ 	};
+ 
+ };
++
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		/* CSI0 + CSI1 PHY are one 4-lane connector. CSI1 stays off.
++		 * Crystal is 24 MHz. chip-clk = 1 selects the 74.25 MHz linear
++		 * tables and IMX335 does not output. HDR tables are 24 MHz.
++		 */
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <0>;
++			i2c-bus = <&i2c0>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <0>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2 3 4>;
++				};
++			};
++		};
++	};
++};
++
++&mipi1 {
++	/* PHY1 is the slave half of the CSI0 4-lane port. */
++	status = "disabled";
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230.dtsi b/arch/riscv/boot/dts/canaan/k230.dtsi
+--- a/arch/riscv/boot/dts/canaan/k230.dtsi
++++ b/arch/riscv/boot/dts/canaan/k230.dtsi
+@@ -840,13 +840,6 @@
+ 			status = "okay";
+ 		};
+ 
+-		v4l2isp:v4l2-isp {
+-			compatible = "verisilicon,isp-v4l2";
+-			id = <0>;
+-			reg = <0x0 0x90000000 0x0 0x9000>;
+-			status = "okay";
+-		};
+-
+ 		mipi0: mipi.0 {
+ 			compatible = "verisilicon,mipi";
+ 			id = <0>;
+diff --git a/arch/riscv/boot/dts/canaan/k230d-canmv-junroc-ai-cam.dts b/arch/riscv/boot/dts/canaan/k230d-canmv-junroc-ai-cam.dts
+--- a/arch/riscv/boot/dts/canaan/k230d-canmv-junroc-ai-cam.dts
++++ b/arch/riscv/boot/dts/canaan/k230d-canmv-junroc-ai-cam.dts
+@@ -142,7 +142,6 @@
+ 				K230_RESET_M1_TYPE
+ 				K230_RESET_M1_DONE_BIT
+ 				K230_RESET_M1_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 10 GPIO_ACTIVE_HIGH>;
+ 	status = "okay";
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&cam2_mclk_pins>;
+@@ -156,17 +155,48 @@
+ 	status = "disabled";
+ };
+ 
+-&v4l2isp {
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <0>; /* alias i2c0 = &i2c4 */
+-	dev0-sensor-mclk-id = <0>; /*  MCLK1 / IO13 */
+-	dev0-sensor-use-chip-clk = <1>;
+-};
+-
+ &iomux {
+ 	cam2_mclk_pins: cam2_mclk_pins {
+ 		pins = K230_IO13;
+ 		function = K230_IO13_M_CLK1;
+ 	};
+ };
++
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <1>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <1>;
++			reset-gpios = <&gpio0_ports 10 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/canaan/k230d-canmv.dts b/arch/riscv/boot/dts/canaan/k230d-canmv.dts
+--- a/arch/riscv/boot/dts/canaan/k230d-canmv.dts
++++ b/arch/riscv/boot/dts/canaan/k230d-canmv.dts
+@@ -109,8 +109,40 @@
+ 	status = "disabled";
+ };
+ 
+-&v4l2isp {
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <0>; /* alias i2c0 = &i2c4 */
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_mipi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++		};
++
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <2>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <2>;
++			canaan,mclk-chip-clk = <1>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_mipi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
+ };

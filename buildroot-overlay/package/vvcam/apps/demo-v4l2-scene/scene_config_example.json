@@ -1,0 +1,14 @@
+{
+    "scenes": [
+        {
+            "name": "day",
+            "calib_dir": "/etc/vvcam",
+            "mode": 0
+        },
+        {
+            "name": "night",
+            "calib_dir": "/etc/vvcam",
+            "mode": 1
+        }
+    ]
+}

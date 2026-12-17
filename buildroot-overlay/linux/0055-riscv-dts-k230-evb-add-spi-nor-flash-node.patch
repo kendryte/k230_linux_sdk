@@ -17,7 +17,7 @@ boots from NOR.
 diff --git a/arch/riscv/boot/dts/canaan/k230-evb.dts b/arch/riscv/boot/dts/canaan/k230-evb.dts
 --- a/arch/riscv/boot/dts/canaan/k230-evb.dts
 +++ b/arch/riscv/boot/dts/canaan/k230-evb.dts
-@@ -187,4 +187,46 @@
+@@ -181,6 +181,48 @@
  		};
  	};
  
@@ -64,6 +64,8 @@ diff --git a/arch/riscv/boot/dts/canaan/k230-evb.dts b/arch/riscv/boot/dts/canaa
 +		};
 +	};
  };
+ 
+ / {
 -- 
 2.34.1
 

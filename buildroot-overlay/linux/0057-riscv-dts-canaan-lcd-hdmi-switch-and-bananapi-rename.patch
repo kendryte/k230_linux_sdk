@@ -212,7 +212,7 @@ index bddfa9617..b31a8d6ea 100644
  &usb0 {
  	status = "okay";
  };
-@@ -95,45 +88,36 @@ &i2c4 {
+@@ -95,44 +88,36 @@ &i2c4 {
  	status = "okay";
  };
  
@@ -236,7 +236,6 @@ index bddfa9617..b31a8d6ea 100644
 -			  K230_RESET_M2_TYPE
 -			  K230_RESET_M2_DONE_BIT
 -			  K230_RESET_M2_ASSERT_BIT>;
--	reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_HIGH>;
 -};
 -
  &i2c3 {
@@ -327,8 +326,19 @@ diff --git a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts b/arch/riscv/boot/d
 index 2d5ea8ec8..fcc99577e 100755
 --- a/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts
 +++ b/arch/riscv/boot/dts/canaan/k230-canmv-lckfb.dts
-@@ -23,7 +23,7 @@
-  * panel includes.
+@@ -8,16 +8,16 @@
+- * 480x800 panel from display-st7701-480x800.dtsi, ft5x06 touch on
++ * 480x800 panel from display-st7701-480x800-lckfb.dtsi, ft5x06 touch on
+  * i2c3); the lt9611 HDMI bridge and connector are present but disabled.
+  * U-Boot's ft_board_setup() probes i2c3 at boot and, when HDMI is
+  * attached, re-points dsi port@1 at the lt9611, enables it and deletes
+  * the panel/touch nodes (they share gpio24). Otherwise it deletes the
+  * HDMI nodes. See board/canaan/common/k230_board_common.c.
+  *
+  * Board-specific LCD GPIOs stay in &lcd below. Panel init sequence and
+  * display timings are the original st7701 480x800 values from
+- * k230-canmv-lckfb-lcd.dts.
++ * display-st7701-480x800-lckfb.dtsi.
   */
  #include "k230.dtsi"
 -#include "display-st7701-480x800.dtsi"
