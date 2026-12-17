@@ -56,7 +56,7 @@ index 000000000..ba1bfe9b0
 +
 +	chosen {
 +		stdout-path = "serial0:115200n8";
-+		bootargs = "root=/dev/mmcblk1p2 loglevel=8 rw rootdelay=4 \
++		bootargs = "root=/dev/mmcblk1p2 loglevel=8 rw rootwait=4 \
 +						rootfstype=ext4 console=ttyS0,115200  earlycon=sbi";
 +	};
 +
