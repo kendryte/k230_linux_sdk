@@ -394,7 +394,11 @@ static int drm_find_connector(void)
 	drm_dev.mmHeight = conn->mmHeight;
 
 	for (i = 0; i < conn->count_modes; i++) {
-		if (conn->modes[i].hdisplay <= 1920 && conn->modes[i].vdisplay <= 1080 && conn->modes[i].vrefresh <= 60)
+		int long_side = conn->modes[i].hdisplay > conn->modes[i].vdisplay ?
+				 conn->modes[i].hdisplay : conn->modes[i].vdisplay;
+		int short_side = conn->modes[i].hdisplay > conn->modes[i].vdisplay ?
+				 conn->modes[i].vdisplay : conn->modes[i].hdisplay;
+		if (long_side <= 1920 && short_side <= 1080 && conn->modes[i].vrefresh <= 60)
 			break;
 	}
 	if (i == conn->count_modes) {

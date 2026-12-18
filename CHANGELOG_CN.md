@@ -9,6 +9,7 @@
 
 ## 版本目录
 
+* [v1.6](#k230-linux-sdk-v16-发布说明)
 * [v1.5](#k230-linux-sdk-v15-发布说明)
 * [v1.4](#k230-linux-sdk-v14-发布说明)
 * [v1.3](#k230-linux-sdk-v13-发布说明)
@@ -20,9 +21,100 @@
 
 ---
 
+## K230 Linux SDK v1.6 发布说明
+
+发布日期：2026-12-17
+
+**K230 Linux SDK v1.6** 正式发布。本版本新增立创庐山派 Lite（K230D）板卡，K230 EVB 支持 SPI-NOR 启动；多媒体方面搭建了摄像头零拷贝链路，新增 VPU 的 libvcodec 封装、RTSP 客户端/服务端、DW200 缩放引擎（libvpss）和 libmux 封装解封装库，并新增 rtsp_display_demo、smart_ipc 网络摄像头演示；同时把多个原本随仓库携带的驱动源码、固件和 AI 模型数据改为按需下载，大幅减小仓库体积。
+
+### 🚀 主要亮点
+
+* **新增板卡：** 立创庐山派 Lite（K230D，`k230d_canmv_lushanpi_lite_defconfig`）。
+* **SPI-NOR 启动：** K230 EVB 支持从 SPI-NOR（GigaDevice gd25lx256e）启动，并完善了 SPI-NAND 的 kdimg 打包流程。
+* **摄像头零拷贝链路：** 新增 libvcodec（VPU V4L2 M2M 封装）、librtsp_client、重构 librtsp_server，VPU 支持按 plane 的 data_offset，实现摄像头 → 编码器全程零拷贝；live555 从 rt-smart 分支重新 rebase，webrtc/libpeer 同步更新。
+* **DW200 缩放引擎：** 新增内核驱动、libvpss 用户态封装和 libmux（MP4/fMP4/TS 封装解封装，无 ffmpeg 依赖）。
+* **smart_ipc 增强：** 移植网络摄像头演示，摄像头 buffer 可直接导入 KPU 使用；新增 `--enable`/`--stats-only` 等内存和性能统计机制；修复编码通道丢帧导致帧率只有 7.5fps 的问题（现可达约 29.8fps）。
+* **仓库瘦身：** aic8800/aic8800_sdio/bcmdhd Wi-Fi 驱动、k230_assistant、opencv4 csi-cv、AI 模型数据等改为从 SDK 镜像站按需下载。
+
+---
+
+### 📦 组件更新
+
+#### 1. 板级支持
+
+* **立创庐山派 Lite：** 新增 K230D 板卡支持（设备树、defconfig、内核 patch），接入 CI、镜像命名和官网产品列表。
+* **GT6700：** 新增 LCD/HDMI 运行时切换。
+* **BPI-CanMV-K230D-Zero：** 传感器改为 OV5647；内核设备树名称由 `bananapi-canmv-k230d-zero` 改为 `k230d-canmv-bananapi`。
+* **riscv canaan：** 各板卡原本分开的 LCD/HDMI 两份 dtb 合并为一份。
+* **K230D：** 内存模型由 SPARSEMEM 切换为 FLATMEM，修复 ilp32 编译失败问题。
+
+#### 2. U-Boot
+
+* **SPI-NOR 启动：** 新增 K230 EVB 从 SPI-NOR（gd25lx256e）启动支持，重做 NOR 镜像布局（`genimage_nor.cfg`/`post-image.sh`），更新 `default`/`default_nand`/`default_nor` 启动环境脚本。
+* **SPI-NAND：** 新增 SPI-NAND 启动环境变量和 NAND kdimg 打包支持。
+* **显示自动识别：** 先探测 LCD 面板触摸芯片（ft5x06），面板不在位再退回 HDMI；同时存在面板和 HDMI 桥时，若检测到 HDMI 插入则优先选择 HDMI。
+* **镜像命名：** 修复 kdimg 格式镜像被错误命名为 `.img.gz` 的问题，现正确输出为 `.kdimg.gz`。
+
+#### 3. Linux 内核与驱动
+
+* **VPU：** 支持每个 plane 的 `data_offset`，使摄像头单 dmabuf 双 plane 的 NV12 帧可直接喂给编码器，避免每帧拷贝；VPU MMU 页表改为优先从普通内存逐页分配，不再整体依赖 CMA，避免内存碎片化后编码器长时间运行后 `-EIO`。
+* **DRM：** video1（RDMA）的 `first_load` 改为在 vsync 中断里重新触发。
+* **DW200：** 新增缩放引擎内核驱动（`90008000.dw200`），处理复位丢首帧、切换通道丢帧、中断无法清除等硬件问题。
+* **SPI-NOR：** K230 EVB 设备树新增 SPI-NOR 节点，修复 GigaDevice gd25lx256e 64K 擦除块大小问题。
+* **nonai2d：** 修复 ABGR/XBGR/BGRA/BGRX 格式在 V4L2 fourcc 表中被错误映射为 ARGB/误判为 YUV 导致颜色错误的问题；V4L2 封装改为从实际帧布局推导 plane 偏移。
+
+#### 4. 多媒体 / 流媒体
+
+* **摄像头零拷贝基础库：**
+  * libdisplay 新增 `display_import_buffer()`（直接显示外部分配的 buffer，如摄像头导出的 dmabuf）及按 plane 分配/导入的接口。
+  * 新增 libvcodec：对 VPU V4L2 M2M 接口的 C 封装（`kd_enc_*`/`kd_dec_*`/`kd_bufgroup_*`），已在 01Studio、EVB 等 defconfig 中启用。
+  * 重构 librtsp_server：移除一直未真正工作的 ONVIF 音频回传；按完整帧（access unit）丢帧，避免半帧残留；I 帧缓冲上限由 512KB 提升到 2MB。
+  * 新增 librtsp_client：拉取 RTSP 服务端的 H.264/H.265/G.711 并通过回调交给应用。
+  * live555 基于 buildroot 2021.05.03 重新 rebase（原为 rt-smart 分支 2023.01.19 版本），附带 4 个本地 patch，修复 RTP-over-TCP 阻塞、连接断开未通知、RTP socket buffer 过小导致 I 帧撕裂、`SO_REUSEADDR` 导致端口无法及时复用等问题。
+  * webrtc/libpeer 从 rt-smart 树同步，优化 MQTT 心跳超时，新增 `peer_connection_set_local_ip()`，默认开启 `CONFIG_DTLS_USE_ECDSA`。
+* **DW200 缩放引擎：** 新增 libvpss（一路 NV12 输入，最多三路缩放/直通输出，per-channel 裁剪/缩放/格式转换，全程 dmabuf 零拷贝）和 libmux（MP4/fMP4/TS 封装解封装，无 ffmpeg 依赖）；新增 dw200_test 寄存器级测试和性能测试工具。
+* **smart_ipc：**
+  * 移植网络摄像头演示：一路传感器三通道（编码+网络推流、显示零拷贝、KPU 人脸检测）。
+  * 编码通道 buffer 由 2 个增加到 3 个，修复高负载下丢帧导致帧率只有约 7.5fps 的问题（实测可恢复到约 29.8fps）。
+  * 摄像头 buffer 通过 dma-buf 导入 AI2D，直接获得物理地址供 KPU 使用，省去向 tensor 拷贝一份的开销。
+  * 命令行参数重构：`--no-display`/`--no-stream`/`--no-ai`/`--no-ai-burn` 替换为 `--enable LIST`（display/stream/ai/camera 任意组合），`--stream` 改名为 `--protocol`；新增 `--stats-only` 及周期性 CPU/可用内存/CMA/最大连续块统计。
+  * 人脸检测模型改为从外部加载，kmodel 不再内置在软件包中。
+* **新增 rtsp_display_demo：** RTSP 解码并分屏显示，`rtsp_display` 单路全屏，`rtsp_display_multi` 最多同时播放 6 路，可通过 `--plane` 指定固定的 DRM 图层。
+
+#### 5. 构建系统与发行
+
+* **仓库瘦身（改为按需下载）：**
+  * aic8800_sdio、aic8800、bcmdhd Wi-Fi 驱动源码和固件改为从 SDK 镜像站下载（sha256 校验）。
+  * k230_assistant（原内置 libpeer/mbedtls/cjson 源码）、opencv4 csi-cv 预编译库改为下载压缩包。
+  * ai_demo/yolo/face_detect 等 AI 示例共享的 kmodel 数据抽取为独立的、可按版本下载的最小化数据包。
+  * anomaly_det、bytetrack 两个示例去除了各自内置的 Eigen 源码拷贝（约 19MB），统一复用 buildroot 的 eigen（3.4.0）软件包。
+* **构建修复：**
+  * python3.12 wheel 构建优先从 SDK 镜像站解析 deb 版本，`ports.ubuntu.com` 不可达时也能正常编译。
+  * 多个 defconfig 默认关闭 coremark-po。
+* **文档：** 更新 README 链接（新增芯片手册、参考设计链接），删除过时的入门指南文档和配图，kmodel 升级到 v2.11.0。
+* **CI / 下载网站：**
+  * 下载中心支持按版本号自动跳转到更新日志对应小节。
+  * 新版本发布后自动通知订阅用户（调用 bbs-be 的 version-notify 接口）。
+  * CI/网站新增立创庐山派 Lite、K230D 相关配置。
+
+---
+
+### ⚠️ 升级注意事项
+
+* `smart_ipc` 命令行参数变化：`--no-display`/`--no-stream`/`--no-ai`/`--no-ai-burn` 已被 `--enable LIST` 取代，`--stream` 改名为 `--protocol`，使用自定义启动脚本的用户请同步修改。
+* `librtsp_server` 移除了 ONVIF 音频回传接口（`with_audio_backchannel`、`IOnBackChannel`），依赖该接口的二次开发需要改用 WebRTC 音频通道。
+* BPI-CanMV-K230D-Zero 的内核设备树名称由 `bananapi-canmv-k230d-zero` 改为 `k230d-canmv-bananapi`，自定义编译脚本中如果直接引用了旧名称需要更新。
+* SPI-NAND/SPI-NOR 镜像命名规则调整，kdimg 格式镜像现以 `.kdimg.gz` 结尾，解析下载文件名的脚本请注意兼容。
+
+**完整对比**：https://github.com/kendryte/k230_linux_sdk/compare/v1.5...v1.6
+
+[↑ 回到目录](#版本目录)
+
+---
+
 ## K230 Linux SDK v1.5 发布说明
 
-发布日期：待定
+发布日期：2026-11-25
 
 **K230 Linux SDK v1.5** 正式发布。本版本新增 DongshanPi CanMV V3 板卡，K230 EVB 支持 SPI-NAND 启动；Camera 方面新增 libcamera 支持和手动 AE 控制；重构了 PUFcc 加密驱动并加强 OTP 保护；新增 PDM 麦克风驱动；还修复了 DDR 容量识别、启动流程、MMC 别名等稳定性问题，并支持在 Ubuntu 26.04 主机上编译。
 

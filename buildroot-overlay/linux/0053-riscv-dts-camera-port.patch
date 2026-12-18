@@ -919,7 +919,7 @@ diff --git a/arch/riscv/boot/dts/canaan/k230-evb.dts b/arch/riscv/boot/dts/canaa
  &spi0 {
  	status = "okay";
  	spi-flash@0 {
-@@ -188,3 +181,50 @@
+@@ -188,3 +181,45 @@
  	};
  
  };
@@ -964,11 +964,6 @@ diff --git a/arch/riscv/boot/dts/canaan/k230-evb.dts b/arch/riscv/boot/dts/canaa
 +			};
 +		};
 +	};
-+};
-+
-+&mipi1 {
-+	/* PHY1 is the slave half of the CSI0 4-lane port. */
-+	status = "disabled";
 +};
 diff --git a/arch/riscv/boot/dts/canaan/k230.dtsi b/arch/riscv/boot/dts/canaan/k230.dtsi
 --- a/arch/riscv/boot/dts/canaan/k230.dtsi

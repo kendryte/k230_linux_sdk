@@ -18,11 +18,11 @@ Usage:
     # Set pin config options (pull up/down, drive strength, etc.)
     python3 <script_name> --set io38 alt1 --ie --oe --pu --ds 8
 
-    # View second IOMUX controller (PMUIOMUX at 0x91000080)
+    # View second IOMUX controller (PMUIOMUX at 0x91000080, io64-io71)
     python3 <script_name> --iomux 1
 
     # Set pin on second controller
-    python3 <script_name> --iomux 1 --set io3 alt1
+    python3 <script_name> --iomux 1 --set io67 alt1
 """
 
 import os
@@ -44,8 +44,8 @@ import re
 # Controller 0: Main IOMUX at 0x91105000 (64 pins)
 # Controller 1: PMUIOMUX at 0x91000080 (8 pins)
 IOMUX_CONTROLLERS = [
-    {"name": "iomux", "base": 0x91105000, "size": 0x100, "pins": 64, "basename": "io"},
-    {"name": "pmuiomux", "base": 0x91000080, "size": 0x20, "pins": 8, "basename": "io"},
+    {"name": "iomux", "base": 0x91105000, "size": 0x100, "pins": 64, "basename": "io", "pin_offset": 0},
+    {"name": "pmuiomux", "base": 0x91000080, "size": 0x20, "pins": 8, "basename": "io", "pin_offset": 64},
 ]
 
 # Register bit fields (per TRM Section 12.9.2)
@@ -177,12 +177,13 @@ ALT_MAPPING = {
 }
 
 
-def get_function_number(func_name, pin=None):
+def get_function_number(func_name, pin=None, iomux_idx=0):
     """Convert function name to IO_SEL number.
 
     Args:
         func_name: Function name (alt0, alt1, or specific like GPIO38, JTAG_TDI)
         pin: Pin number for specific function lookup
+        iomux_idx: IOMUX controller index (0=main, 1=pmuiomux)
 
     Returns:
         IO_SEL number (0-7) or None if invalid
@@ -195,7 +196,7 @@ def get_function_number(func_name, pin=None):
 
     # If pin is specified, check if func_name is a specific function for that pin
     if pin is not None:
-        pin_funcs = get_pin_funcs(pin, 0)
+        pin_funcs = get_pin_funcs(pin, iomux_idx)
         for io_sel, fn in pin_funcs.items():
             if fn.lower() == func_name:
                 return io_sel
@@ -225,12 +226,14 @@ def get_io_sel_name(io_sel, pin_funcs):
 
 
 def parse_pin_name(pin_name, iomux_idx=0):
-    """Parse pin name like 'io38' to pin number for specified controller."""
+    """Parse pin name like 'io38' (or 'io67' on the pmuiomux) to the
+    register index (0-based) for the specified controller."""
     controller = IOMUX_CONTROLLERS[iomux_idx]
     basename = controller["basename"]
+    offset = controller["pin_offset"]
     match = re.match(r'^%s(\d+)$' % basename, pin_name.lower())
     if match:
-        pin_num = int(match.group(1))
+        pin_num = int(match.group(1)) - offset
         num_pins = controller["pins"]
         if 0 <= pin_num < num_pins:
             return pin_num
@@ -241,7 +244,7 @@ def get_pin_name(pin, iomux_idx=0):
     """Get the pin name string for specified controller."""
     controller = IOMUX_CONTROLLERS[iomux_idx]
     basename = controller["basename"]
-    return f"{basename}{pin}"
+    return f"{basename}{pin + controller['pin_offset']}"
 
 
 def print_header():
@@ -285,7 +288,8 @@ def print_pin_info(pin, reg_value, pin_funcs, iomux_idx=0, show_funcs=False):
 
     controller = IOMUX_CONTROLLERS[iomux_idx]
     io_addr = controller["base"] + 4 * pin
-    print(f"io{pin:<5} {func_name:<25} {io_addr:#010x}={reg_value:#010x} {config_str:<20}")
+    pin_name = get_pin_name(pin, iomux_idx)
+    print(f"{pin_name:<6} {func_name:<25} {io_addr:#010x}={reg_value:#010x} {config_str:<20}")
 
     if show_funcs:
         print(f"        funcs[", end="")
@@ -365,28 +369,28 @@ def parse_args():
         epilog=f"""
 Examples:
   # View all pin configurations (controller 0)
-  python3 {_script_name}
+  {_script_name}
 
   # View specific pin
-  python3 {_script_name} --pin io38
+  {_script_name} --pin io38
 
   # View pin with all available functions
-  python3 {_script_name} --pin io38 --funcs
+  {_script_name} --pin io38 --funcs
 
   # Set pin to alt1 function
-  python3 {_script_name} --set io38 alt1
+  {_script_name} --set io38 alt1
 
   # Set pin with configuration options
-  python3 {_script_name} --set io38 alt1 --ie --oe --pu --ds 8
+  {_script_name} --set io38 alt1 --ie --oe --pu --ds 8
 
   # Set pin using specific function name (must specify pin)
-  python3 {_script_name} --set io38 UART0_TXD
+  {_script_name} --set io38 UART0_TXD
 
-  # View controller 1 (PMUIOMUX at 0x91000080)
-  python3 {_script_name} --iomux 1
+  # View controller 1 (PMUIOMUX at 0x91000080, io64-io71)
+  {_script_name} --iomux 1
 
   # Set pin on controller 1
-  python3 {_script_name} --iomux 1 --set io3 alt1
+  {_script_name} --iomux 1 --set io67 alt1
         """
     )
 
@@ -412,6 +416,15 @@ Examples:
 
 def main():
     """Main function to dump/set IOMUX configurations."""
+    # The console tty fd is sometimes left in O_NONBLOCK mode (e.g. after a
+    # prior job-control signal), which makes print() raise BlockingIOError
+    # when a burst of output fills the kernel tty buffer. Force blocking mode.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            os.set_blocking(stream.fileno(), True)
+        except (OSError, ValueError, AttributeError):
+            pass
+
     mem_path = "/dev/mem"
     args = parse_args()
     iomux_idx = args.iomux
@@ -434,10 +447,11 @@ def main():
             print(f"Error: invalid pin name '{pin_name}'")
             num_pins = controller["pins"]
             basename = controller["basename"]
-            print(f"Format: {basename}0 to {basename}{num_pins - 1}")
+            offset = controller["pin_offset"]
+            print(f"Format: {basename}{offset} to {basename}{offset + num_pins - 1}")
             sys.exit(1)
 
-        func_num = get_function_number(func_name, pin)
+        func_num = get_function_number(func_name, pin, iomux_idx)
         if func_num is None:
             print(f"Error: invalid function '{func_name}' for pin {pin_name}")
             # Show available functions
@@ -479,7 +493,7 @@ def main():
             if args.set:
                 # Set mode
                 pin = parse_pin_name(args.set[0], iomux_idx)
-                func_num = get_function_number(args.set[1], pin)
+                func_num = get_function_number(args.set[1], pin, iomux_idx)
 
                 if pin is None or func_num is None:
                     print("Error: invalid arguments")

@@ -1,0 +1,30 @@
+From 5eff1cca0e53f95bcc27221e9f777a078471a166 Mon Sep 17 00:00:00 2001
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Date: Thu, 17 Dec 2026 13:54:34 +0800
+Subject: [PATCH] gpio64-71 driver
+
+---
+ arch/riscv/boot/dts/canaan/k230.dtsi    | 7 +++++++
+ 1 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/arch/riscv/boot/dts/canaan/k230.dtsi b/arch/riscv/boot/dts/canaan/k230.dtsi
+index 4bf2d9af7..5cde5c22f 100755
+--- a/arch/riscv/boot/dts/canaan/k230.dtsi
++++ b/arch/riscv/boot/dts/canaan/k230.dtsi
+@@ -592,6 +592,13 @@ gpio1_ports: gpio-port@0 {
+ 					<94 IRQ_TYPE_EDGE_RISING>,
+ 					<95 IRQ_TYPE_EDGE_RISING>;
+ 			};
++			gpio2_ports: gpio-port@1 {
++				compatible = "canaan,k230-apb-gpio-port";
++				reg = <1>;              /* PortB */
++				gpio-controller;
++				#gpio-cells = <2>;
++				snps,nr-gpios = <8>;    /* GPIO64-71，共 8 个 */
++			};
+ 		};
+ 
+ 		i2c0: i2c@91405000 {
+-- 
+2.43.0
+

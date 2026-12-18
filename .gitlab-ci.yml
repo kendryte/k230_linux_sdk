@@ -1100,6 +1100,9 @@ build-image:
         - k230_canmv_defconfig
         - k230d_canmv_defconfig
         - BPI-CanMV-K230D-Zero_defconfig
+        - k230_canmv_01studio_defconfig
+        - k230_canmv_lckfb_defconfig
+        - k230_canmv_v3_defconfig
   variables:
     DST_BASE: /data1/k230/gitlab-ci/images/${CI_PROJECT_NAME}
     SRC_DIR: ./output/${CONF}/images

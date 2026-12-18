@@ -9,6 +9,7 @@ This document records the major changes in each K230 Linux SDK release since v0.
 
 ## Table of Contents
 
+* [v1.6](#k230-linux-sdk-release-notes-v16)
 * [v1.5](#k230-linux-sdk-release-notes-v15)
 * [v1.4](#k230-linux-sdk-release-notes-v14)
 * [v1.3](#k230-linux-sdk-release-notes-v13)
@@ -20,9 +21,100 @@ This document records the major changes in each K230 Linux SDK release since v0.
 
 ---
 
+## K230 Linux SDK Release Notes v1.6
+
+Release date: 2026-12-17
+
+We are pleased to announce the release of **K230 Linux SDK v1.6**. This release adds the LushanPi Lite (K230D) board and SPI-NOR boot on the K230 EVB; builds out a zero-copy camera pipeline in multimedia with a new libvcodec VPU wrapper, an RTSP client/server, the DW200 scale engine (libvpss) and a mux/demux library (libmux), plus new rtsp_display_demo and smart_ipc network camera demos; and moves several vendored driver sources, firmware blobs and AI model data out of the repository to on-demand downloads, substantially shrinking its size.
+
+### 🚀 Key Highlights
+
+* **New Board:** LushanPi Lite (K230D, `k230d_canmv_lushanpi_lite_defconfig`).
+* **SPI-NOR Boot:** The K230 EVB can boot from SPI-NOR (GigaDevice gd25lx256e), and SPI-NAND kdimg packaging is improved.
+* **Zero-Copy Camera Pipeline:** Added libvcodec (a VPU V4L2 M2M wrapper) and librtsp_client, and reworked librtsp_server. The VPU now honors per-plane `data_offset`, enabling a fully zero-copy path from camera to encoder. live555 is rebased from the rt-smart tree, and webrtc/libpeer is resynced.
+* **DW200 Scale Engine:** Added the kernel driver, a userspace wrapper (libvpss), and libmux (MP4/fMP4/TS muxing and demuxing with no ffmpeg dependency).
+* **smart_ipc Improvements:** Ported a network camera demo; camera buffers can now be imported directly for the KPU; added `--enable`/`--stats-only` memory and performance reporting; fixed a frame-drop bug that capped the encoder path at ~7.5fps (now ~29.8fps).
+* **Smaller Repository:** The aic8800/aic8800_sdio/bcmdhd Wi-Fi drivers, k230_assistant, opencv4 csi-cv and AI model data now download from the SDK mirror on demand.
+
+---
+
+### 📦 Component Updates
+
+#### 1. Board Support
+
+* **LushanPi Lite:** Added K230D board support (device tree, defconfig, kernel patch), wired into CI, image naming and the website's product list.
+* **GT6700:** Added LCD/HDMI runtime switching.
+* **BPI-CanMV-K230D-Zero:** Switched the sensor to OV5647; renamed the kernel device tree from `bananapi-canmv-k230d-zero` to `k230d-canmv-bananapi`.
+* **riscv canaan:** Merged the separate LCD and HDMI dtb pairs per board into a single dtb.
+* **K230D:** Switched the memory model from SPARSEMEM to FLATMEM, fixing an ilp32 build failure.
+
+#### 2. U-Boot
+
+* **SPI-NOR Boot:** Added SPI-NOR (gd25lx256e) boot support on the K230 EVB, reworking the NOR image layout (`genimage_nor.cfg`/`post-image.sh`) and updating the `default`/`default_nand`/`default_nor` env scripts.
+* **SPI-NAND:** Added SPI-NAND boot env vars and NAND kdimg packaging support.
+* **Display Autodetect:** Probes the LCD panel's touch controller (ft5x06) first and falls back to HDMI only if no panel is present; when both a panel and an HDMI bridge are attached, HDMI is preferred if a cable is plugged in.
+* **Image Naming:** Fixed kdimg-format images being misnamed `.img.gz`; they are now correctly named `.kdimg.gz`.
+
+#### 3. Linux Kernel & Drivers
+
+* **VPU:** Added support for per-plane `data_offset`, letting a camera's single-dmabuf, two-plane NV12 frame feed the encoder directly without a copy. VPU MMU pages are now allocated from normal memory page by page instead of as one CMA block, avoiding `-EIO` failures from fragmentation after long encoder runs.
+* **DRM:** video1 (RDMA) `first_load` is now re-armed from the vsync IRQ.
+* **DW200:** Added the scale engine kernel driver (`90008000.dw200`), handling known hardware quirks such as the lost first frame after reset, dropped frames on channel-set changes, and a completion interrupt that ICR cannot clear.
+* **SPI-NOR:** Added an SPI-NOR flash device tree node on the K230 EVB and fixed the GigaDevice gd25lx256e 64K erase size.
+* **nonai2d:** Fixed ABGR/XBGR/BGRA/BGRX being mapped to the wrong hardware formats in the V4L2 fourcc table and misdetected as YUV, which produced wrong colors; the V4L2 wrapper now derives plane offsets from the actual frame layout.
+
+#### 4. Multimedia / Streaming
+
+* **Zero-Copy Camera Foundations:**
+  * libdisplay: added `display_import_buffer()` (show externally allocated memory, such as a camera's exported dmabuf, with no copy) and per-plane allocate/import APIs.
+  * Added libvcodec: a C wrapper over the VPU's V4L2 M2M interface (`kd_enc_*`/`kd_dec_*`/`kd_bufgroup_*`), enabled in the 01Studio and EVB defconfigs, among others.
+  * Reworked librtsp_server: removed the ONVIF audio back channel, which never actually worked; frames now drop by whole access unit instead of leaving a partial frame; the I-frame buffer limit was raised from 512KB to 2MB.
+  * Added librtsp_client: pulls H.264/H.265/G.711 from an RTSP server and hands it to the application through callbacks.
+  * Rebased live555 onto buildroot's 2021.05.03 base (previously a 2023.01.19 copy vendored from the rt-smart tree), with 4 local patches fixing RTP-over-TCP blocking the event loop, clients not being told when a connection dies, RTP socket buffers too small for an I-frame, and `SO_REUSEADDR` not freeing the port promptly.
+  * Resynced webrtc/libpeer from the rt-smart tree: tightened the MQTT heartbeat timeout, added `peer_connection_set_local_ip()`, and enabled `CONFIG_DTLS_USE_ECDSA` by default.
+* **DW200 Scale Engine:** Added libvpss (one NV12 input, up to three scaled or pass-through outputs with per-channel crop/resize/format, fully zero-copy via dmabuf) and libmux (MP4/fMP4/TS muxing and demuxing with no ffmpeg dependency); added the dw200_test register-level and performance test tool.
+* **smart_ipc:**
+  * Ported a network camera demo: one sensor feeding three channels (encode + network streaming, zero-copy display, KPU face detection).
+  * Increased the encoder channel's buffer count from 2 to 3, fixing a frame-drop bug under load that capped the frame rate at ~7.5fps (now recovers to ~29.8fps).
+  * Camera buffers are imported into AI2D via dma-buf to get a physical address for the KPU directly, instead of copying into a tensor each time.
+  * Reworked the command line: `--no-display`/`--no-stream`/`--no-ai`/`--no-ai-burn` are replaced by `--enable LIST` (any combination of display/stream/ai/camera), and `--stream` is renamed `--protocol`; added `--stats-only` and periodic CPU/free-memory/CMA/largest-block reporting.
+  * The face detection model now loads externally instead of being bundled into the package.
+* **New rtsp_display_demo:** Decodes an RTSP stream and shows it split-screen; `rtsp_display` plays one stream full screen, `rtsp_display_multi` plays up to six at once, and `--plane` pins a stream to a specific DRM layer.
+
+#### 5. Build System & Distribution
+
+* **Smaller Repository (moved to on-demand downloads):**
+  * The aic8800_sdio, aic8800 and bcmdhd Wi-Fi driver sources and firmware now download from the SDK mirror (sha256-verified).
+  * k230_assistant (previously vendored libpeer/mbedtls/cjson sources) and the opencv4 csi-cv prebuilt library now download as tarballs.
+  * The kmodel data shared by ai_demo/yolo/face_detect is now a separate, versioned, minimal download package.
+  * anomaly_det and bytetrack no longer vendor their own copy of Eigen (~19MB removed); both now use the buildroot eigen package (3.4.0).
+* **Build Fixes:**
+  * The python3.12 wheel build now prefers resolving the deb source from the SDK mirror, so it still builds when `ports.ubuntu.com` is unreachable.
+  * Disabled coremark-po by default in several defconfigs.
+* **Docs:** Updated README links (added chip manual and reference design links), removed an outdated getting-started doc and its images, and bumped the kmodel to v2.11.0.
+* **CI / Website:**
+  * The download center can now jump straight to a version's section in the changelog.
+  * Subscribed users are notified automatically when a new version is released (via the bbs-be version-notify endpoint).
+  * Added CI/website configuration for LushanPi Lite and other K230D boards.
+
+---
+
+### ⚠️ Upgrade Notes
+
+* `smart_ipc` command-line flags changed: `--no-display`/`--no-stream`/`--no-ai`/`--no-ai-burn` are replaced by `--enable LIST`, and `--stream` is renamed `--protocol`. Update any custom launch scripts.
+* `librtsp_server` removed its ONVIF audio back channel (`with_audio_backchannel`, `IOnBackChannel`). Downstream code depending on it should move to the WebRTC audio channel instead.
+* BPI-CanMV-K230D-Zero's kernel device tree was renamed from `bananapi-canmv-k230d-zero` to `k230d-canmv-bananapi`. Update any custom build scripts that reference the old name directly.
+* SPI-NAND/SPI-NOR image naming changed: kdimg-format images now end in `.kdimg.gz`. Scripts that parse the downloaded file name should account for this.
+
+**Full Changelog**: https://github.com/kendryte/k230_linux_sdk/compare/v1.5...v1.6
+
+[↑ Back to top](#table-of-contents)
+
+---
+
 ## K230 Linux SDK Release Notes v1.5
 
-Release date: TBD
+Release date: 2026-11-25
 
 We are pleased to announce the release of **K230 Linux SDK v1.5**. This release:
 

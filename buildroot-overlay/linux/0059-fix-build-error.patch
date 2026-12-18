@@ -1,0 +1,174 @@
+From 21ee85d6d58b7f6117dd96c8ecc7722d18581c77 Mon Sep 17 00:00:00 2001
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Date: Fri, 18 Dec 2026 11:58:07 +0800
+Subject: [PATCH] fix build error
+
+---
+ arch/riscv/boot/dts/canaan/k230-evb.dts           |   1 +
+ .../dts/canaan/k230d-canmv-lushanpi-lite.dts      | 114 +++++++++++++++---
+ 2 files changed, 97 insertions(+), 24 deletions(-)
+
+diff --git a/arch/riscv/boot/dts/canaan/k230-evb.dts b/arch/riscv/boot/dts/canaan/k230-evb.dts
+index e687cdd5b..7fb6d83d0 100644
+--- a/arch/riscv/boot/dts/canaan/k230-evb.dts
++++ b/arch/riscv/boot/dts/canaan/k230-evb.dts
+@@ -253,6 +253,7 @@ cam_port0: camera-port@0 {
+ 			i2c-bus = <&i2c0>;
+ 			canaan,mclk-id = <0>;
+ 			canaan,mclk-chip-clk = <0>;
++			reset-gpios = <&gpio1_ports 30 GPIO_ACTIVE_HIGH>;
+ 			canaan,default-mode = <0>;
+ 			status = "okay";
+
+diff --git a/arch/riscv/boot/dts/canaan/k230d-canmv-lushanpi-lite.dts b/arch/riscv/boot/dts/canaan/k230d-canmv-lushanpi-lite.dts
+index f04640e8b..fb76bff1d 100644
+--- a/arch/riscv/boot/dts/canaan/k230d-canmv-lushanpi-lite.dts
++++ b/arch/riscv/boot/dts/canaan/k230d-canmv-lushanpi-lite.dts
+@@ -165,11 +165,12 @@ &lcd {
+ };
+
+ /*
+- * Three CSI FPC connectors share the v4l2isp pipeline.
++ * Three CSI FPC connectors share the ISP pipeline.
+  *   mipi0 -> physical CSI2 (ON by default, CAM2_RST = GPIO13, sensor i2c4)
+  *   mipi1 -> physical CSI0 (disabled; set status = "okay" to enable)
+  *   mipi2 -> physical CSI1 (disabled; set status = "okay" to enable)
+- * Enable the corresponding &i2cX above when enabling a slot.
++ * Enable the corresponding &i2cX above and the matching camera-port below
++ * when enabling a slot.
+  */
+ &mipi0 {
+ 	/* CSI2 -> logical slot0 */
+@@ -180,7 +181,6 @@ &mipi0 {
+ 			  K230_RESET_CSI2_DONE_BIT K230_RESET_CSI2_ASSERT_BIT>,
+ 		 <&sysctl_reset K230_RESET_M2_REG_OFFSET K230_RESET_M2_TYPE
+ 			  K230_RESET_M2_DONE_BIT K230_RESET_M2_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 13 GPIO_ACTIVE_HIGH>;
+ 	status = "okay";
+ };
+
+@@ -193,7 +193,6 @@ &mipi1 {
+ 			  K230_RESET_CSI0_DONE_BIT K230_RESET_CSI0_ASSERT_BIT>,
+ 		 <&sysctl_reset K230_RESET_M0_REG_OFFSET K230_RESET_M0_TYPE
+ 			  K230_RESET_M0_DONE_BIT K230_RESET_M0_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 62 GPIO_ACTIVE_HIGH>;
+ 	status = "disabled";
+ };
+
+@@ -206,22 +205,99 @@ &mipi2 {
+ 			  K230_RESET_CSI1_DONE_BIT K230_RESET_CSI1_ASSERT_BIT>,
+ 		 <&sysctl_reset K230_RESET_M1_REG_OFFSET K230_RESET_M1_TYPE
+ 			  K230_RESET_M1_DONE_BIT K230_RESET_M1_ASSERT_BIT>;
+-	reset-gpios = <&gpio0_ports 63 GPIO_ACTIVE_HIGH>;
+ 	status = "disabled";
+ };
+
+-&v4l2isp {
+-	/*
+-	 * Pre-write all three sensors; only enabled mipi.N slots count.
+-	 * With mipi1/mipi2 disabled: 1 cam / 3 video nodes.
+-	 */
+-	dev0-sensor-name = "gc2093";
+-	dev0-sensor-mode = <0>;
+-	dev0-sensor-i2c-bus = <4>; /* CSI2 */
+-	dev1-sensor-name = "gc2093";
+-	dev1-sensor-mode = <0>;
+-	dev1-sensor-i2c-bus = <0>; /* CSI0 */
+-	dev2-sensor-name = "gc2093";
+-	dev2-sensor-mode = <0>;
+-	dev2-sensor-i2c-bus = <1>; /* CSI1 */
++/ {
++	cameras {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				isp_csi2_in: endpoint {
++					remote-endpoint = <&cam2_out>;
++				};
++			};
++
++			port@5 {
++				reg = <5>;
++				isp_csi0_in: endpoint {
++					remote-endpoint = <&cam0_out>;
++				};
++			};
++
++			port@a {
++				reg = <10>;
++				isp_csi1_in: endpoint {
++					remote-endpoint = <&cam1_out>;
++				};
++			};
++		};
++
++		/* Camera2 - CSI2 connector, logical slot0 (default/primary) */
++		cam_port2: camera-port@2 {
++			reg = <2>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <2>;
++			i2c-bus = <&i2c4>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <0>;
++			reset-gpios = <&gpio0_ports 13 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "okay";
++
++			port {
++				cam2_out: endpoint {
++					remote-endpoint = <&isp_csi2_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++
++		/* Camera0 - CSI0 connector, logical slot1; disabled by default */
++		cam_port0: camera-port@0 {
++			reg = <0>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <0>;
++			i2c-bus = <&i2c0>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <0>;
++			reset-gpios = <&gpio0_ports 62 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "disabled";
++
++			port {
++				cam0_out: endpoint {
++					remote-endpoint = <&isp_csi0_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++
++		/* Camera1 - CSI1 connector, logical slot2; disabled by default */
++		cam_port1: camera-port@1 {
++			reg = <1>;
++			compatible = "canaan,k230-camera-port";
++			canaan,csi-id = <1>;
++			i2c-bus = <&i2c1>;
++			canaan,mclk-id = <0>;
++			canaan,mclk-chip-clk = <0>;
++			reset-gpios = <&gpio0_ports 63 GPIO_ACTIVE_HIGH>;
++			canaan,default-mode = <0>;
++			status = "disabled";
++
++			port {
++				cam1_out: endpoint {
++					remote-endpoint = <&isp_csi1_in>;
++					data-lanes = <1 2>;
++				};
++			};
++		};
++	};
+ };
+-- 
+2.43.0
