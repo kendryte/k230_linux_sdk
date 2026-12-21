@@ -1,0 +1,18 @@
+/* Copyright (c) 2026, Canaan Bright Sight Co., Ltd
+ * SPDX-License-Identifier: BSD-3-Clause
+ *
+ * Build configuration of libopen_kws, generated at build time.
+ */
+#pragma once
+
+/* Languages compiled into the library. A language that is not here has no
+ * header installed either: okws_bridge.h (zh) / okws_en_bridge.h (en). */
+#cmakedefine01 OPEN_KWS_ZH
+#cmakedefine01 OPEN_KWS_EN
+
+/* Audio format of both models: 16 kHz mono int16, pushed in chunks of
+ * OKWS_CHUNK samples (160 ms). */
+#define OKWS_SAMPLE_RATE 16000
+#define OKWS_CHUNK 2560
+
+#define OPEN_KWS_VERSION "@PROJECT_VERSION@"

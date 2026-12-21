@@ -5,9 +5,11 @@ menu "canaan package"
 		endmenu
 		source "package/libmmz/Config.in"
 		source "package/libnncase/Config.in"
+		source "package/libopen_kws/Config.in"
 		source "package/face_detect/Config.in"
 		source "package/ai2d_kpu/Config.in"
 		source "package/yolo/Config.in"
+		source "package/open_kws_demo/Config.in"
 		source "package/usage_ai2d/Config.in"
 		source "package/cloudplat_deploy_code_linux/Config.in"
 	endmenu

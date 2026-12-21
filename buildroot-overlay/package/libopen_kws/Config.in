@@ -1,0 +1,39 @@
+config BR2_PACKAGE_LIBOPEN_KWS
+	bool "libopen_kws (K230 开放词汇关键词唤醒库)"
+	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_LIBNNCASE
+	select BR2_PACKAGE_LIBMMZ
+	select BR2_PACKAGE_GSL_LITE # nncase runtime headers
+	help
+	  K230 开放词汇关键词唤醒（open-vocabulary keyword spotting）库。
+
+	  唤醒词由用户在设备上现场录音注册，不需要重新训练模型。
+	  流式 log-Mel 前端、KPU 滑窗推理、CTC 关键词打分（两级
+	  验证）和设备端注册全部在库内完成；对外是纯 C 接口
+	  okws_bridge.h（中文）/ okws_en_bridge.h（英文）。
+
+	  中英文是两个独立的声学模型，单元表、归一化参数和注册
+	  文件都不通用，可以分别裁掉。
+
+if BR2_PACKAGE_LIBOPEN_KWS
+
+config BR2_PACKAGE_LIBOPEN_KWS_ZH
+	bool "Chinese (open_kws, 59 initial/final units)"
+	default y
+	help
+	  中文唤醒词，按 59 类声母/韵母建模。
+
+config BR2_PACKAGE_LIBOPEN_KWS_EN
+	bool "English (open_kws_en, 42 ARPAbet units)"
+	default y
+	help
+	  英文唤醒词，按 42 类 ARPAbet 音素建模。与中文相互独立，
+	  可以单独编译，也可以一起编译。
+
+comment "libopen_kws needs at least one language"
+	depends on !BR2_PACKAGE_LIBOPEN_KWS_ZH && !BR2_PACKAGE_LIBOPEN_KWS_EN
+
+endif
+
+comment "libopen_kws needs a toolchain w/ C++"
+	depends on !BR2_INSTALL_LIBSTDCPP

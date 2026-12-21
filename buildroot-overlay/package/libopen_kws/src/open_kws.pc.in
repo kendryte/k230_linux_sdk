@@ -1,0 +1,9 @@
+prefix=/usr
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: open_kws
+Description: K230 open-vocabulary keyword spotting (Chinese / English)
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -lopen_kws
+Cflags: -I${includedir}/open_kws

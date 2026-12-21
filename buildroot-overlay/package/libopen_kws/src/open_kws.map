@@ -1,0 +1,9 @@
+/* Exported interface of libopen_kws: the C bridges of the two cores
+ * (okws_* Chinese, okws_en_* English). Everything else, the C++ cores and the
+ * statically linked nncase runtime included, stays local. */
+{
+    global:
+        okws_*;
+    local:
+        *;
+};
