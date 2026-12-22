@@ -6,11 +6,11 @@ BR_SITES = $(BR2_PRIMARY_SITE)  \
 
 BR_SITES_FOR_DL =  $(addprefix  -u https+, $(BR_SITES))
 
-BR_OVERLAY_FS=$(shell find $(BR_OVERLAY_DIR) -type f -a -not -path  *u-boot-2022.10-overlay*  -a -not -path *linux-6.6.22*  -not -name .overlay_sync)
-UBOOT_OVERLAY_FS=$(shell find $(BR_OVERLAY_DIR)/boot/uboot/u-boot-2022.10-overlay/  -type f )
+BR_OVERLAY_FS:=$(shell find $(BR_OVERLAY_DIR) -type f -a -not -path  *u-boot-2022.10-overlay*  -a -not -path *linux-6.6.22*  -not -name .overlay_sync)
+UBOOT_OVERLAY_FS:=$(shell find $(BR_OVERLAY_DIR)/boot/uboot/u-boot-2022.10-overlay/  -type f )
 #LINUX_OVERLAY_FS=$(shell find $(BR_OVERLAY_DIR)/linux/linux-6.6.22-overlay/  -type f )
 
-OPENSBI_OVERLAY_FS=$(shell find $(BR_OVERLAY_DIR)/boot/opensbi/opensbi-1.4-overlay/  -type f )
+OPENSBI_OVERLAY_FS:=$(shell find $(BR_OVERLAY_DIR)/boot/opensbi/opensbi-1.4-overlay/  -type f )
 
 
 $(BR_OVERLAY_FS)  $(UBOOT_OVERLAY_FS) :

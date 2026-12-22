@@ -1,6 +1,8 @@
 /output
 .last_conf
 /dl
+/k230_linux_sdk_docs
+/k230_testscripts
 compile_commands.json*
 .cache
 /test
