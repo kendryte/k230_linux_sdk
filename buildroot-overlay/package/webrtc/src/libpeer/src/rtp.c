@@ -295,6 +295,7 @@ void rtp_encoder_init(RtpEncoder* rtp_encoder, MediaCodec codec, RtpOnPacket on_
   rtp_encoder->seq_number = 0;
   rtp_encoder->clock_rate = 0;
   rtp_encoder->base_timestamp_us = 0;
+  rtp_encoder->have_base_timestamp = 0;
 
   switch (codec) {
     case CODEC_H264:
@@ -336,8 +337,13 @@ int rtp_encoder_encode(RtpEncoder* rtp_encoder, const uint8_t* buf, size_t size,
   if (rtp_encoder == NULL || rtp_encoder->encode_func == NULL || buf == NULL || size == 0)
     return -1;
 
-  if (rtp_encoder->base_timestamp_us == 0)
+  /* A flag, not a zero timestamp: a source that starts its clock at zero
+   * would otherwise take its base from the second frame instead. */
+  if (!rtp_encoder->have_base_timestamp) {
     rtp_encoder->base_timestamp_us = timestamp_us;
+    rtp_encoder->have_base_timestamp = 1;
+  }
+
   uint64_t delta_us = timestamp_us - rtp_encoder->base_timestamp_us;
   uint32_t rtp_ts = (uint32_t)((delta_us * rtp_encoder->clock_rate) / 1000000);
   rtp_encoder->timestamp = rtp_ts;

@@ -1,0 +1,66 @@
+config BR2_PACKAGE_AIBOX
+	bool "k230 aibox (multi-channel RTSP decode, AI analysis, display)"
+	depends on BR2_RISCV_64
+	select BR2_PACKAGE_LIBVCODEC
+	select BR2_PACKAGE_LIBVPSS
+	# Containers, for playing from a file instead of the network.
+	select BR2_PACKAGE_LIBMUX
+	select BR2_PACKAGE_DISPLAY
+	select BR2_PACKAGE_LIBDRM
+	# The RTSP side: librtsp_client is live555 underneath.
+	select BR2_PACKAGE_LIVE555
+	select BR2_PACKAGE_LIBRTSP_CLIENT
+	# The 2D engine, for the streams that land on an RGB layer.
+	select BR2_PACKAGE_NONAI2D
+	# The KPU: the nncase runtime, its gsl-lite headers, and the
+	# contiguous-memory helper its shared pool allocates from.
+	select BR2_PACKAGE_LIBNNCASE
+	select BR2_PACKAGE_GSL_LITE
+	select BR2_PACKAGE_LIBMMZ
+	select BR2_PACKAGE_FREETYPE
+	# The web console: libpeer, and the JSON library that comes with it.
+	select BR2_PACKAGE_WEBRTC
+	select BR2_PACKAGE_CJSON
+	# The plate models, which every AI demo in the tree takes from the
+	# same downloaded pack rather than carrying its own copy.
+	select BR2_PACKAGE_COMMON
+	help
+	  The edge AI box: one program, aibox, taking up to six RTSP URLs
+	  and playing them all at once, side by side, the way a monitoring
+	  wall is, running a model over each of them as it goes.
+
+	  Every stream is decoded at its own resolution, then one VPSS group
+	  per stream fans it out into a display copy, cropped and scaled and
+	  converted exactly to its share of the screen, and an AI copy at a
+	  small size in planar RGB. The display copy goes onto one of the
+	  seven display layers - three take NV12 straight from the scale
+	  engine, the other four take RGB, which the 2D engine makes in a
+	  second hardware pass. No path copies a pixel, and no path needs
+	  the CPU.
+
+	  Name a kmodel with --ai-model and the AI leg runs it on the KPU,
+	  once per stream, on one thread for the whole program - the KPU is
+	  a single core that takes one model at a time, so the streams take
+	  turns on it rather than each getting their own. Each stream names
+	  its own model, so the four need not be running the same one.
+	  Without --ai-model the AI leg is a stub that holds its frames for
+	  a configurable while and gives them back, which is enough to see
+	  that a slow consumer drops frames on its own channel and nowhere
+	  else.
+
+	  --web serves a page that plays the streams in a browser over
+	  WebRTC. What goes out is the source's own bitstream, taken off on
+	  its way to the decoder, because the VPU is half duplex and four
+	  channels of decoding leave nothing for an encoder. Watching from a
+	  browser therefore costs the video hardware nothing at all, and
+	  nothing when nobody is watching. The detections cannot be drawn
+	  into a picture nothing re-encodes, so they go over a data
+	  channel as fractions of the picture and the page draws them on
+	  a canvas of its own.
+
+	  This is the product build. edge_ai_box_demo, which it started
+	  from, stays where it is as the reference the two can be diffed
+	  against; the two install under different names and can be run
+	  side by side on one board.
+
+	  Run with --help for the options.

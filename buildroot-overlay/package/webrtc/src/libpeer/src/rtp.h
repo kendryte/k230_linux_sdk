@@ -96,6 +96,7 @@ struct RtpEncoder {
   uint32_t timestamp;
   uint32_t clock_rate;
   uint64_t base_timestamp_us;
+  int have_base_timestamp;
   uint8_t buf[CONFIG_MTU + 128];
 };
 

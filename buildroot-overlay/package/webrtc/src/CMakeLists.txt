@@ -45,6 +45,51 @@ include(ExternalProject)
 # Build and install directories for dependencies
 set(DEP_INSTALL_DIR ${CMAKE_BINARY_DIR}/dep_install)
 
+# ---------- flags for the three vendored dependencies ----------
+#
+# ExternalProject_Add starts a CMake run of its own, which inherits nothing
+# from this one. Passing only -DCMAKE_C_FLAGS=-fPIC left CMAKE_BUILD_TYPE
+# empty in those sub-builds, and an empty build type means CMake adds no
+# optimisation flag at all - so mbedtls, libsrtp and usrsctp were all built
+# at -O0 while libpeer itself was built at -O2.
+#
+# That is not a detail here. Every byte of outgoing media is encrypted by
+# this code: libsrtp's AES-ICM and HMAC-SHA1 both call into mbedtls, and the
+# box has a single CPU core that the AI worker is also running on. An -O0
+# cipher is several times slower than the same cipher at -O2, and the
+# difference comes straight out of the inference rate.
+#
+# So the parent's build type and flags are forwarded explicitly. The flags
+# are the ones buildroot handed us (target arch, -O2, hardening), plus the
+# -fPIC these static archives need because they are linked into a position
+# independent binary.
+set(DEP_BUILD_TYPE ${CMAKE_BUILD_TYPE})
+if(NOT DEP_BUILD_TYPE)
+    set(DEP_BUILD_TYPE Release)
+endif()
+
+# Optimised, but not auto-vectorised.
+#
+# The toolchain's default -march has the V extension, so at -O2 and above GCC
+# turns the hash and cipher loops into RVV. That breaks here: this kernel does
+# not emulate a misaligned vector access, and these functions are fed byte
+# pointers at whatever offset the caller's buffer happens to sit at - the DER
+# of a certificate inside mbedtls_x509write_crt_der(), for one. Measured on
+# the board: an -O3 mbedtls_sha256() over a buffer starting at offset 1 of a
+# word takes SIGBUS, while the same call at offset 0 returns fine, so it fails
+# by luck of alignment rather than reliably.
+#
+# Scalar -O2/-O3 keeps almost all of the speed that matters here; the
+# vectoriser is what has to go, not the optimiser.
+set(DEP_C_FLAGS "${CMAKE_C_FLAGS} -fPIC -fno-tree-vectorize")
+
+set(DEP_COMMON_ARGS
+    "-DCMAKE_BUILD_TYPE=${DEP_BUILD_TYPE}"
+    "-DCMAKE_C_FLAGS=${DEP_C_FLAGS}"
+    "-DCMAKE_INSTALL_PREFIX=${DEP_INSTALL_DIR}"
+    "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
+)
+
 # ---------- mbedtls ----------
 # Enable MBEDTLS_SSL_DTLS_SRTP (DTLS-SRTP extension required by WebRTC)
 file(READ ${LIBPEER_ROOT}/3rd-party/mbedtls/include/mbedtls/mbedtls_config.h MBEDTLS_CONFIG_CONTENT)
@@ -54,11 +99,9 @@ file(WRITE ${LIBPEER_ROOT}/3rd-party/mbedtls/include/mbedtls/mbedtls_config.h "$
 ExternalProject_Add(mbedtls
     SOURCE_DIR ${LIBPEER_ROOT}/3rd-party/mbedtls
     CMAKE_ARGS
-        -DCMAKE_C_FLAGS=-fPIC
+        ${DEP_COMMON_ARGS}
         -DENABLE_TESTING=off
         -DENABLE_PROGRAMS=off
-        -DCMAKE_INSTALL_PREFIX=${DEP_INSTALL_DIR}
-        -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
     BUILD_BYPRODUCTS
         ${DEP_INSTALL_DIR}/lib/libmbedtls.a
         ${DEP_INSTALL_DIR}/lib/libmbedcrypto.a
@@ -70,10 +113,8 @@ ExternalProject_Add(mbedtls
 ExternalProject_Add(srtp2
     SOURCE_DIR ${LIBPEER_ROOT}/3rd-party/libsrtp
     CMAKE_ARGS
-        -DCMAKE_C_FLAGS=-fPIC
+        ${DEP_COMMON_ARGS}
         -DTEST_APPS=off
-        -DCMAKE_INSTALL_PREFIX=${DEP_INSTALL_DIR}
-        -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
     BUILD_BYPRODUCTS ${DEP_INSTALL_DIR}/lib/libsrtp2.a
 )
 
@@ -81,11 +122,9 @@ ExternalProject_Add(srtp2
 ExternalProject_Add(usrsctp
     SOURCE_DIR ${LIBPEER_ROOT}/3rd-party/usrsctp
     CMAKE_ARGS
-        -DCMAKE_C_FLAGS=-fPIC
+        ${DEP_COMMON_ARGS}
         -Dsctp_build_programs=off
         -Dsctp_inet6=off
-        -DCMAKE_INSTALL_PREFIX=${DEP_INSTALL_DIR}
-        -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
     BUILD_BYPRODUCTS ${DEP_INSTALL_DIR}/lib/libusrsctp.a
 )
 

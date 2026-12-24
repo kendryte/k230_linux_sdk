@@ -434,7 +434,10 @@ static char* peer_connection_dtls_role_setup_value(DtlsSrtpRole d) {
 
 int peer_connection_loop(PeerConnection* pc) {
   uint32_t ssrc = 0;
-  memset(pc->agent_buf, 0, sizeof(pc->agent_buf));
+  /* agent_buf is not cleared here. Every reader of it is bounded by
+   * agent_ret, the length agent_recv() returned, so bytes past that length
+   * are never looked at - and clearing the whole MTU on every turn of a
+   * loop that runs per connection costs real time on a single core box. */
   pc->agent_ret = -1;
   pc->dtls_recv_available = 1;
 
