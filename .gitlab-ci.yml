@@ -312,7 +312,7 @@ stages:
   - pwd
   - ls
   - |
-    find . \( -type f -o -type l \) -name "*.img.gz" | while read file; do
+    find . \( -type f -o -type l \) -name "${IMAGE_NAME}" | while read file; do
       sudo bash -c "md5sum \"$file\" > \"$file.md5\""
     done
 
