@@ -93,12 +93,34 @@ $(eval $(generic-package))
 
 
 OPENSBI_OVERLAY_DIRS=$(TOPDIR)/../../buildroot-overlay/boot/opensbi/opensbi-1.4-overlay
-# OPENSBI_OVERLAY_FILES=$(shell find  $(OPENSBI_OVERLAY_DIRS)/ -type f)
 
 
 $(OPENSBI_DIR)/.overlay_sync: $(OPENSBI_DIR)/.stamp_patched
 $(OPENSBI_DIR)/.stamp_configured:  $(OPENSBI_DIR)/.overlay_sync
 $(OPENSBI_DIR)/.stamp_dotconfig:  $(OPENSBI_DIR)/.overlay_sync
-$(OPENSBI_DIR)/.overlay_sync:$(TOPDIR)/../.opensbi_overlay_sync  $(OPENSBI_DIR)/.stamp_patched
-	rsync -a $(OPENSBI_OVERLAY_DIRS)/ $(OPENSBI_DIR)/	
+
+# The rsync below never deletes, so removing a file from opensbi-1.4-overlay/
+# would otherwise leave a stale copy stuck in $(OPENSBI_DIR) forever. This is
+# the same gap tools/sync.mk's overlay-prune closes for the main overlay, but
+# these files bypass BR_SRC_DIR entirely and land straight in this
+# per-defconfig build dir, so that fix doesn't reach them. Diff the current
+# overlay file list against the manifest saved by the previous sync and
+# remove whatever dropped out. Has to be .PHONY, run on every make: a plain
+# deletion just shrinks $(OPENSBI_OVERLAY_FS) with nothing left newer than
+# .overlay_sync, so normal "prerequisite newer than target" staleness
+# tracking would never notice it.
+.PHONY: opensbi-overlay-prune
+opensbi-overlay-prune: $(OPENSBI_DIR)/.stamp_patched
+	@cd $(OPENSBI_OVERLAY_DIRS) && find . -type f | sed 's#^\./##' | sort > $(OPENSBI_DIR)/.overlay_manifest.new
+	@if [ -f $(OPENSBI_DIR)/.overlay_manifest ]; then \
+		comm -23 $(OPENSBI_DIR)/.overlay_manifest $(OPENSBI_DIR)/.overlay_manifest.new | while read -r f; do \
+			[ -e "$(OPENSBI_DIR)/$$f" ] || continue; \
+			echo "opensbi: remove stale overlay file $$f"; \
+			rm -f "$(OPENSBI_DIR)/$$f"; \
+		done; \
+	fi
+	@mv $(OPENSBI_DIR)/.overlay_manifest.new $(OPENSBI_DIR)/.overlay_manifest
+
+$(OPENSBI_DIR)/.overlay_sync:$(TOPDIR)/../.opensbi_overlay_sync  $(OPENSBI_DIR)/.stamp_patched | opensbi-overlay-prune
+	rsync -a $(OPENSBI_OVERLAY_DIRS)/ $(OPENSBI_DIR)/
 	touch $@

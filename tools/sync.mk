@@ -24,18 +24,31 @@ $(BR_SRC_DIR)/.download_extract:
 # $(error $(BR_OVERLAY_FS))
 $(BR_SRC_DIR)/.overlay_sync: $(BR_SRC_DIR)/.download_extract $(BR_OVERLAY_FS)
 	rsync -a  $(BR_OVERLAY_DIR)/ $(BR_SRC_DIR)/ --exclude "*-overlay"  --exclude "linux-6.6.22"
-	@# Drop renamed/removed overlay linux *.patch left behind by rsync -a (no --delete).
-	@# Do not touch stock *.patch.conditional files that only exist in Buildroot.
-	@# Otherwise e.g. 0025-mcm + 0026-mcm both apply and patching fails.
-	@for f in $(BR_SRC_DIR)/linux/*.patch; do \
-		[ -e "$$f" ] || continue; \
-		bn=$$(basename "$$f"); \
-		if [ ! -e "$(BR_OVERLAY_DIR)/linux/$$bn" ]; then \
-			echo "sync: remove stale linux patch $$bn"; \
-			rm -f "$$f"; \
-		fi; \
-	done
 	@touch $@
+
+# rsync -a never deletes, so renaming/removing a file in the overlay leaves a
+# stale copy behind in BR_SRC_DIR forever (e.g. two linux/*.patch covering the
+# same change can both end up applied, and fail to patch). We can't just add
+# --delete to the rsync above: BR_SRC_DIR also holds plain upstream Buildroot
+# files the overlay never touches (most of package/, arch/, etc.), and
+# --delete would wipe those too. Instead, diff the current overlay file list
+# against the manifest saved by the previous sync: a path that dropped out of
+# it was renamed/removed in the overlay, so its stale copy here needs to go
+# too. This has to be a .PHONY step run on every `make`, not a target keyed
+# off $(BR_OVERLAY_FS): a plain deletion just shrinks that prerequisite list
+# with no file left newer than .overlay_sync, so it would never be noticed by
+# make's normal "prerequisite newer than target" staleness check.
+.PHONY: overlay-prune
+overlay-prune: $(BR_SRC_DIR)/.download_extract
+	@cd $(BR_OVERLAY_DIR) && find . -type f -not -path "*-overlay*" -not -path "*linux-6.6.22*" | sed 's#^\./##' | sort > $(CURDIR)/$(BR_SRC_DIR)/.overlay_manifest.new
+	@if [ -f $(BR_SRC_DIR)/.overlay_manifest ]; then \
+		comm -23 $(BR_SRC_DIR)/.overlay_manifest $(BR_SRC_DIR)/.overlay_manifest.new | while read -r f; do \
+			[ -e "$(BR_SRC_DIR)/$$f" ] || continue; \
+			echo "sync: remove stale overlay file $$f"; \
+			rm -f "$(BR_SRC_DIR)/$$f"; \
+		done; \
+	fi
+	@mv $(BR_SRC_DIR)/.overlay_manifest.new $(BR_SRC_DIR)/.overlay_manifest
 
 output/.uboot_overlay_sync:$(UBOOT_OVERLAY_FS)
 	mkdir -p $(@D);touch $@
@@ -47,5 +60,5 @@ output/.opensbi_overlay_sync:$(OPENSBI_OVERLAY_FS)
 	mkdir -p $(@D);touch $@
 
 .PHONY:sync
-sync :$(BR_SRC_DIR)/.overlay_sync  output/.uboot_overlay_sync  output/.opensbi_overlay_sync
+sync :$(BR_SRC_DIR)/.overlay_sync  output/.uboot_overlay_sync  output/.opensbi_overlay_sync  overlay-prune
 	@:

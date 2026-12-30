@@ -611,7 +611,6 @@ before_script:
             sudo cp -rf --sparse=always -L ${src_file} ${DST_DIR}/${SUB_DIR}/sysimage-sdcard.img.gz;
             echo "${TFTP_LOCAL_SERVER_KEY}" > ~/.ssh/tftp_id_ed25519 || exit 1;
             chmod 600 ~/.ssh/tftp_id_ed25519;
-            ssh-keygen -y -f ~/.ssh/tftp_id_ed25519 ;
             ssh -i ~/.ssh/tftp_id_ed25519  ${TFTP_LOCAL_SERVER} "find ${DST_DIR}  -mtime +3 \( -type f -o -type d -empty \) -delete; mkdir -p ${DST_DIR}/${SUB_DIR}/" || exit 1;
             scp -i ~/.ssh/tftp_id_ed25519 ${src_file} ${TFTP_LOCAL_SERVER}:${DST_DIR}/${SUB_DIR}/sysimage-sdcard.img.gz || exit 1;
             rm -f ~/.ssh/tftp_id_ed25519;

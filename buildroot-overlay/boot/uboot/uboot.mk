@@ -579,14 +579,36 @@ $(eval $(kconfig-package))
 endif # BR2_TARGET_UBOOT_BUILD_SYSTEM_LEGACY
 
 UBOOT_OVERLAY_DIRS=$(TOPDIR)/../../buildroot-overlay/boot/uboot/u-boot-2022.10-overlay
-# UBOOT_OVERLAY_FILES=$(shell find  $(UBOOT_OVERLAY_DIRS)/ -type f)
 
 
 $(UBOOT_DIR)/.overlay_sync: $(UBOOT_DIR)/.stamp_patched
 $(UBOOT_DIR)/.stamp_configured:  $(UBOOT_DIR)/.overlay_sync
 $(UBOOT_DIR)/.stamp_dotconfig:  $(UBOOT_DIR)/.overlay_sync
-$(UBOOT_DIR)/.overlay_sync:$(TOPDIR)/../.uboot_overlay_sync  $(UBOOT_DIR)/.stamp_patched
-	rsync -a $(UBOOT_OVERLAY_DIRS)/ $(UBOOT_DIR)/	
+
+# The rsync below never deletes, so removing a file from u-boot-2022.10-overlay/
+# would otherwise leave a stale copy stuck in $(UBOOT_DIR) forever. This is
+# the same gap tools/sync.mk's overlay-prune closes for the main overlay, but
+# these files bypass BR_SRC_DIR entirely and land straight in this
+# per-defconfig build dir, so that fix doesn't reach them. Diff the current
+# overlay file list against the manifest saved by the previous sync and
+# remove whatever dropped out. Has to be .PHONY, run on every make: a plain
+# deletion just shrinks $(UBOOT_OVERLAY_FS) with nothing left newer than
+# .overlay_sync, so normal "prerequisite newer than target" staleness
+# tracking would never notice it.
+.PHONY: uboot-overlay-prune
+uboot-overlay-prune: $(UBOOT_DIR)/.stamp_patched
+	@cd $(UBOOT_OVERLAY_DIRS) && find . -type f | sed 's#^\./##' | sort > $(UBOOT_DIR)/.overlay_manifest.new
+	@if [ -f $(UBOOT_DIR)/.overlay_manifest ]; then \
+		comm -23 $(UBOOT_DIR)/.overlay_manifest $(UBOOT_DIR)/.overlay_manifest.new | while read -r f; do \
+			[ -e "$(UBOOT_DIR)/$$f" ] || continue; \
+			echo "uboot: remove stale overlay file $$f"; \
+			rm -f "$(UBOOT_DIR)/$$f"; \
+		done; \
+	fi
+	@mv $(UBOOT_DIR)/.overlay_manifest.new $(UBOOT_DIR)/.overlay_manifest
+
+$(UBOOT_DIR)/.overlay_sync:$(TOPDIR)/../.uboot_overlay_sync  $(UBOOT_DIR)/.stamp_patched | uboot-overlay-prune
+	rsync -a $(UBOOT_OVERLAY_DIRS)/ $(UBOOT_DIR)/
 	touch $@
 
 
