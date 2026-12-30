@@ -799,7 +799,8 @@ before_script:
       echo "---start to load image in for loop";
       stime=$(date +'%Y-%m-%d %H:%M:%S');
       echo "---load image start time: $stime";
-      load_cmd="./bin/aiload --file_name=$NFS_CASE_FOLDER/${TEST_ENV}.yml --server=10.100.105.142";
+      tftp_server_ip="${TFTP_LOCAL_SERVER#*@}";
+      load_cmd="./bin/aiload --file_name=$NFS_CASE_FOLDER/${TEST_ENV}.yml --server=${tftp_server_ip}";
       echo "${load_cmd}";
       for i in {1..6}; do
         if [ $i -eq 6 ]
