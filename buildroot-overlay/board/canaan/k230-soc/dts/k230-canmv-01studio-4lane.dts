@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * 01Studio board wired as one 4-lane connector (CSI0 + PHY1) and one
+ * 2-lane connector (CSI2). CSI1 cannot be used: its PHY is the 4-lane slave.
+ */
+#include "k230-canmv-01studio.dts"
+
+&cam0_out {
+	data-lanes = <1 2 3 4>;
+};
+
+&cam_port1 {
+	status = "disabled";
+};
+
+&mipi2 {
+	status = "disabled";
+};

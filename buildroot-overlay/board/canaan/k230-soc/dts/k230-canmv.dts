@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-2.0 OR MIT
+/*
+ * Copyright (C) 2024 Yangyu Chen <cyy@cyyself.name>
+ */
+
+/*
+ * One dtb for both display options.  It is wired for the LCD (st7701 panel
+ * + ft5x06 touch on i2c4); the lt9611 HDMI bridge and connector are present
+ * but disabled. U-Boot's ft_board_setup() probes i2c4 at boot and, when
+ * HDMI is attached, re-points dsi port@1 at the lt9611, enables it and
+ * deletes the panel/touch nodes. Otherwise it deletes the HDMI nodes.
+ * See board/canaan/common/k230_board_common.c.
+ */
+#include "k230.dtsi"
+#include "display-st7701-480x800.dtsi"
+
+/ {
+	model = "Canaan CanMV-K230";
+	compatible = "canaan,canmv-k230", "canaan,kendryte-k230";
+
+	aliases {
+		serial3 = &uart3;
+		i2c0 = &i2c3; /* camera CSI -> /dev/i2c-0 */
+		i2c1 = &i2c4; /* HDMI bridge -> /dev/i2c-1 */
+		mmc0 = &mmc_sd0;
+		mmc1 = &mmc_sd1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	ddr: memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x0 0x0 0x20000000>;
+	};
+
+	sound {
+		status                      = "okay";
+		compatible                  = "canaan,k230-audio-inno";
+		canaan,model                = "K230_I2S_INNO";
+		canaan,k230-i2s-controller  = <&i2s>;
+		canaan,k230-audio-codec     = <&inno_codec>;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+&uart3 {
+	status = "okay";
+};
+&mmc_sd1{
+	status = "okay";
+	no-1-8-v;
+	cap-sd-highspeed;
+	mshc_ctrl_r = <0x00>;
+	no-sdio;
+};
+
+&usb0 {
+	status = "okay";
+};
+&usb1 {
+	status = "okay";
+};
+
+&i2c3 {
+	status = "okay";
+};
+
+&i2c4 {
+	status = "okay";
+
+	/* LCD touch; deleted by U-Boot when HDMI is detected */
+	touchscreen@38 {
+		compatible = "edt,edt-ft5306";
+		reg = <0x38>;
+		reset-gpios = <&gpio0_ports 21 GPIO_ACTIVE_LOW>;
+		interrupt-parent = <&gpio0_ports>;
+		interrupts = <22 IRQ_TYPE_EDGE_FALLING>;
+		touchscreen-size-x = <480>;
+		touchscreen-size-y = <800>;
+	};
+
+	/* HDMI bridge; enabled by U-Boot when HDMI is detected */
+	lt9611: hdmi-bridge@3b {
+		compatible = "lontium,lt9611";
+		reg = <0x3b>;
+		reset-gpios = <&gpio1_ports 10 GPIO_ACTIVE_HIGH>;
+		interrupt-parent = <&gpio1_ports>;
+		interrupts = <11 IRQ_TYPE_EDGE_FALLING>;
+		status = "disabled";
+
+		ports {
+			#address-cells  = <1>;
+			#size-cells     = <0>;
+			port@1 {
+				reg = <1>;
+				/* linked to dsi port@1 by U-Boot when HDMI is detected */
+				lt9611_in: endpoint {
+				};
+			};
+
+			port@2 {
+				reg = <2>;
+				lt9611_out: endpoint {
+					remote-endpoint = <&hdmi_connector_in>;
+				};
+			};
+		};
+	};
+};
+
+&lcd {
+	dsi_reset-gpios = <&gpio0_ports 20 GPIO_ACTIVE_HIGH>;
+	backlight_gpio-gpios = <&gpio0_ports 25 GPIO_ACTIVE_HIGH>;
+};
+
+/ {
+	hdmi: connector {
+		compatible = "hdmi-connector";
+		label = "hdmi";
+		type = "a";
+		status = "disabled";
+
+		port {
+			hdmi_connector_in: endpoint {
+				remote-endpoint = <&lt9611_out>;
+			};
+		};
+	};
+};
+
+&mmc_sd0 {
+	status = "okay";
+	io_fixed_1v8;
+	rx_delay_line = <0x0d>;
+	tx_delay_line = <0x00>;
+	bcmdhd_wlan {
+		compatible = "android,bcmdhd_wlan";
+		gpio_wl_reg_on = <&gpio0_ports 1 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+&spi0 {
+	status = "okay";
+	spidev@0{
+		compatible = "rohm,dh2228fv";
+		reg = <0>;
+		spi-max-frequency = <100000000>;
+	};
+};
+&i2c0 {
+	status = "okay";
+};
+
+&mipi0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&cam0_mclk_pins>;
+	status = "okay";
+};
+
+&mipi1 {
+	status = "disabled";
+};
+
+&mipi2 {
+	status = "disabled";
+};
+
+&iomux {
+	cam0_mclk_pins: cam0_mclk_pins {
+		pins = K230_IO13;
+		function = K230_IO13_M_CLK1;
+	};
+};
+
+/ {
+	cameras {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				isp_mipi0_in: endpoint {
+					remote-endpoint = <&cam0_out>;
+				};
+			};
+		};
+
+		cam_port0: camera-port@0 {
+			reg = <0>;
+			compatible = "canaan,k230-camera-port";
+			canaan,csi-id = <0>;
+			i2c-bus = <&i2c3>;
+			canaan,mclk-id = <0>;
+			canaan,mclk-chip-clk = <1>;
+			reset-gpios = <&gpio0_ports 0 GPIO_ACTIVE_HIGH>;
+			canaan,default-mode = <0>;
+			status = "okay";
+
+			port {
+				cam0_out: endpoint {
+					remote-endpoint = <&isp_mipi0_in>;
+					data-lanes = <1 2>;
+				};
+			};
+		};
+	};
+};

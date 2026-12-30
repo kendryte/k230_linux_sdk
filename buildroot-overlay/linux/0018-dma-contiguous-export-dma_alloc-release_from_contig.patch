@@ -1,0 +1,35 @@
+From: Canaan K230 BSP <bsp@canaan-creative.com>
+Date: Wed, 23 Dec 2026 17:52:00 +0800
+Subject: [PATCH] dma: contiguous: export dma_alloc/release_from_contiguous
+
+The K230 VPU (amvx) driver moved out of the kernel tree into an
+out-of-tree buildroot package (buildroot-overlay/package/k230_vpu) and
+calls these two functions directly in its MMU page allocator to get
+page-granular control over CMA, with a normal-allocator-first fallback
+(see 0045/0046, which added that fallback to stop the camera/display
+CMA reservation from being starved by VPU page allocations). Built-in
+code can call any kernel-internal function; a loadable module cannot
+use a symbol that isn't exported, regardless of whether it exists in
+vmlinux. Both functions are already trivial device-aware wrappers
+around cma_alloc()/cma_release() with no logic of their own, so export
+them as-is rather than rework the driver's allocation strategy.
+
+---
+--- a/kernel/dma/contiguous.c	2026-12-23 17:52:28.983141078 +0800
++++ b/kernel/dma/contiguous.c	2026-12-23 17:52:29.001141218 +0800
+@@ -315,6 +315,7 @@
+ 
+ 	return cma_alloc(dev_get_cma_area(dev), count, align, no_warn);
+ }
++EXPORT_SYMBOL_GPL(dma_alloc_from_contiguous);
+ 
+ /**
+  * dma_release_from_contiguous() - release allocated pages
+@@ -331,6 +332,7 @@
+ {
+ 	return cma_release(dev_get_cma_area(dev), pages, count);
+ }
++EXPORT_SYMBOL_GPL(dma_release_from_contiguous);
+ 
+ static struct page *cma_alloc_aligned(struct cma *cma, size_t size, gfp_t gfp)
+ {

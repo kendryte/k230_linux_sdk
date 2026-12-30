@@ -1,0 +1,30 @@
+From bf68d395f605dd42ddfc5e9fb7d76eb2eceba807 Mon Sep 17 00:00:00 2001
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Date: Thu, 23 Jul 2026 16:31:09 +0800
+Subject: [PATCH] drm/bridge: lt9611: fix HDMI connector detect bit mask
+
+---
+ drivers/gpu/drm/bridge/lontium-lt9611.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/bridge/lontium-lt9611.c b/drivers/gpu/drm/bridge/lontium-lt9611.c
+index db2e4d36a..bba140830 100644
+--- a/drivers/gpu/drm/bridge/lontium-lt9611.c
++++ b/drivers/gpu/drm/bridge/lontium-lt9611.c
+@@ -626,11 +626,11 @@ lt9611_connector_detect(struct drm_connector *connector, bool force)
+ 	int connected = 0;
+ 
+ 	regmap_read(lt9611->regmap, 0x825e, &reg_val);
+-	connected  = (reg_val & BIT(2));
++	connected  = (reg_val & (BIT(2) | BIT(0)));
+ 
+ 	lt9611->status = connected ?  connector_status_connected :
+ 				connector_status_disconnected;
+-	printk("lt9611_connect_detect %d\n", lt9611->status);
++	printk("lt9611_connect_detect %d reg_val=0x%x\n", lt9611->status, reg_val);
+ 	return lt9611->status;
+ }
+ 
+-- 
+2.25.1
+

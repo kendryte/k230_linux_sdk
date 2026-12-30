@@ -26,9 +26,11 @@ BR2_LINUX_KERNEL_CUSTOM_GIT=y
 BR2_LINUX_KERNEL_CUSTOM_REPO_URL="https://github.com/ruyisdk/linux-xuantie-kernel.git"
 BR2_LINUX_KERNEL_CUSTOM_REPO_VERSION="7d4e1f444f461dbe3833bd99a4640e7b6c2cd529"
 BR2_LINUX_KERNEL_DEFCONFIG="k230"
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="board/canaan/k230-soc/fragment/linux.fragment"
 BR2_LINUX_KERNEL_DTS_SUPPORT=y
-BR2_LINUX_KERNEL_INTREE_DTS_NAME="canaan/k230d-canmv"
+BR2_LINUX_KERNEL_CUSTOM_DTS_PATH="board/canaan/k230-soc/dts/k230d-canmv.dts board/canaan/k230-soc/dts/k230.dtsi board/canaan/k230-soc/dts/display-st7701-480x800.dtsi board/canaan/k230-soc/dts/k230_clock_provider.dtsi"
 BR2_PACKAGE_LINUX_ILP32=y
+# BR2_PACKAGE_VVCAM is not set
 BR2_PACKAGE_AUDIO_DEMO=y
 BR2_PACKAGE_LIB_RTSPSERVER=y
 # BR2_PACKAGE_MVX_PLAYER is not set

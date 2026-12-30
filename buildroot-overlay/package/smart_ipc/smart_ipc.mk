@@ -17,7 +17,7 @@ SMART_IPC_LICENSE = Apache-2.0
 # they were meant to allow was never produced, and the #ifdefs they implied
 # in smart_ipc.c were a place for bugs to hide.
 SMART_IPC_DEPENDENCIES = libvcodec display libdrm librtsp_server live555 \
-	libnncase gsl-lite libmmz opencv4 webrtc cjson nonai2d face_detect
+	libnncase gsl-lite libmmz opencv4 webrtc cjson k230_drivers face_detect
 
 define SMART_IPC_BUILD_DEB
 	mkdir -p $(@D)/deb/DEBIAN

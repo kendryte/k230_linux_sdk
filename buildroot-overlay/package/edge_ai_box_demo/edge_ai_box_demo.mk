@@ -11,11 +11,12 @@ EDGE_AI_BOX_DEMO_INSTALL_TARGET = YES
 EDGE_AI_BOX_DEMO_SUPPORTS_IN_SOURCE_BUILD = NO
 EDGE_AI_BOX_DEMO_LICENSE = Apache-2.0
 
-# nonai2d is here for its header alone: nonai2d-v4l2-controls.h carries the
-# control id the 2D engine is switched into colour conversion mode with.
+# k230_drivers (its nonai2d sub-driver) is here for its header alone:
+# nonai2d-v4l2-controls.h carries the control id the 2D engine is switched
+# into colour conversion mode with.
 # common is not linked against; it is the pack the plate models come out of.
 EDGE_AI_BOX_DEMO_DEPENDENCIES = libvcodec libvpss libmux display libdrm \
-	librtsp_client live555 nonai2d libnncase gsl-lite libmmz freetype \
+	librtsp_client live555 k230_drivers libnncase gsl-lite libmmz freetype \
 	common
 
 # The plate models and the font the plate number is drawn with. They go next

@@ -1,0 +1,116 @@
+menuconfig BR2_PACKAGE_K230_DRIVERS
+	bool "K230 private drivers"
+	default y
+	help
+	  Canaan K230 proprietary hardware block drivers (VPU, audio, DW200,
+	  GDMA, GNNE/AI2D, display, NOC QoS probe, 2D blitter), built as
+	  out-of-tree kernel modules instead of in-tree kernel patches.
+	  Bundled into one buildroot package because they are developed and
+	  revisioned together, but each hardware block still has its own
+	  on/off switch below.
+
+if BR2_PACKAGE_K230_DRIVERS
+
+config BR2_PACKAGE_K230_DRIVERS_AUDIO
+	bool "audio"
+	default y
+	help
+	  Canaan K230 audio stack (DesignWare I2S CPU DAI, K230 audio/PDM
+	  platform glue, K230 INNO codecs).
+	  Requires linux/0001-media-canaan-remove-in-tree-drivers.patch
+	  (drops the in-tree copies and their Kconfig entries) and the
+	  CONFIG_K230_AUDIO_OOT_* lines in
+	  board/canaan/k230-soc/fragment/linux.fragment (keep
+	  SND_SOC_GENERIC_DMAENGINE_PCM and REGMAP_I2C on now that nothing
+	  else in this build selects them).
+
+config BR2_PACKAGE_K230_DRIVERS_GDMA
+	bool "gdma"
+	default y
+	help
+	  Canaan K230 GDMA rotation engine driver.
+
+config BR2_PACKAGE_K230_DRIVERS_DRM
+	bool "drm"
+	default y
+	select BR2_PACKAGE_K230_DRIVERS_GDMA
+	help
+	  Canaan K230 DRM display driver (CRTC/VO/plane/PHY/DSI), built as
+	  a single kernel module (canaan-drm.ko). canaan_dsi.c is bundled
+	  into this same module because canaan_drv.c references the
+	  canaan_dsi_driver platform_driver directly, not via
+	  EXPORT_SYMBOL - two separate .ko files referencing it that way
+	  would leave the reference unresolved at modpost time.
+	  Requires linux/0001-media-canaan-remove-in-tree-drivers.patch
+	  (drops the in-tree copy and its CONFIG_DRM_CANAAN /
+	  CONFIG_DRM_CANAAN_DSI Kconfig entries).
+	  canaan_plane.c's rotation path calls into the gdma driver
+	  (canaan_gdma_rotate_sync), so insmod k230-gdma.ko before
+	  canaan-drm.ko.
+
+config BR2_PACKAGE_K230_DRIVERS_DW200
+	bool "dw200"
+	default y
+	help
+	  Canaan K230 DW200 video scale engine driver.
+
+config BR2_PACKAGE_K230_DRIVERS_GNNE
+	bool "gnne (and ai2d)"
+	default y
+	help
+	  Canaan K230 GNNE and AI2D drivers, built as two kernel modules
+	  from one sub-directory because the AI2D driver calls two helper
+	  functions (ai_enable_power_and_clk/ai_disable_power_and_clk)
+	  defined in the GNNE driver - as separate .ko files that
+	  cross-module call needs both built in the same pass so modpost
+	  can resolve it.
+	  Requires linux/0001-media-canaan-remove-in-tree-drivers.patch
+	  (drops the in-tree copies and their CONFIG_K230_AI2D_DRIVER /
+	  CONFIG_K230_GNNE_DRIVER Kconfig entries).
+	  Load order: insmod k230_gnne.ko before k230_ai2d.ko.
+
+config BR2_PACKAGE_K230_DRIVERS_PANEL_CANAAN
+	bool "panel_canaan"
+	default y
+	help
+	  Canaan K230 "universal" MIPI-DSI panel driver. Only uses the
+	  generic DRM_MIPI_DSI/BACKLIGHT_CLASS_DEVICE core APIs, no
+	  compile-time dependency on the drm driver. canaan-drm.ko's
+	  first component_bind_all() fails if this panel isn't
+	  registered yet, and the retry path once it shows up corrupts
+	  the kernel heap, so insmod panel-canaan-universal.ko (and
+	  k230-gdma.ko) before canaan-drm.ko (see canaan-drm.conf
+	  softdep and S30k230_drivers).
+	  Requires linux/0001-media-canaan-remove-in-tree-drivers.patch
+	  (drops the in-tree copy and its
+	  CONFIG_DRM_PANEL_CANAAN_UNIVERSAL Kconfig entry).
+
+config BR2_PACKAGE_K230_DRIVERS_VPU
+	bool "vpu"
+	default y
+	help
+	  Canaan K230 VPU (amvx) video codec driver.
+	  Requires linux/0001-media-canaan-remove-in-tree-drivers.patch
+	  (drops the in-tree copy and its CONFIG_VPU_CANAAN Kconfig entry)
+	  and the CONFIG_K230_VPU_OOT_DMA_SG=y line in
+	  board/canaan/k230-soc/fragment/linux.fragment (keeps
+	  CONFIG_VIDEOBUF2_DMA_SG on now that nothing else selects it).
+
+config BR2_PACKAGE_K230_DRIVERS_NOC
+	bool "noc"
+	default n
+	help
+	  K230 NOC bus QoS probe driver. Optional/debug: not needed by any
+	  of the other drivers or by userspace.
+
+config BR2_PACKAGE_K230_DRIVERS_NONAI2D
+	bool "nonai2d"
+	default n
+	help
+	  K230 "non-AI" 2D blitter/scaler driver (distinct from the AI2D
+	  driver bundled with gnne above). Selected automatically by the
+	  userspace packages that actually use it (rtsp_display_demo,
+	  edge_ai_box_demo, aibox, smart_ipc) rather than defaulting on,
+	  so boards that don't need any of them don't build it for nothing.
+
+endif

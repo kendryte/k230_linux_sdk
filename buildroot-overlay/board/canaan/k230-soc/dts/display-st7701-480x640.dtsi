@@ -1,0 +1,100 @@
+
+// SPDX-License-Identifier: GPL-2.0
+&vo {
+	vth_line = <10>;
+};
+
+
+&dsi {
+	ports {
+		port@1 {
+			reg = <1>;
+			dsi_out_st7701: endpoint {
+				remote-endpoint = <&st7701_in>;
+			};
+		};
+	};
+
+	lcd: panel@0 {
+		compatible = "canaan,universal";
+		reg = <0>;
+
+		panel-width-mm = <480>;
+		panel-height-mm = <640>;
+		panel-dsi-lane = <1>;
+
+		panel-init-sequence = [
+			39 00 06 ff 77 01 00 00 13
+			15 00 02 ef 08
+			39 00 06 ff 77 01 00 00 10
+			39 00 03 c0 4f 00
+			39 00 03 c1 10 0c
+			39 00 03 c2 31 14
+			15 00 02 cc 10
+			39 00 11 b0 00 0b 13 0d 10 07 02 08 07 1f 04 11 0f 28 2f 1f
+			39 00 11 b1 00 0c 13 0c 10 05 02 08 08 1e 05 13 11 27 30 1f
+			39 00 06 ff 77 01 00 00 11
+			15 00 02 b0 4d
+			15 00 02 b1 4d
+			15 00 02 b2 87
+			15 00 02 b3 80
+			15 00 02 b5 45
+			15 00 02 b7 85
+			15 00 02 b8 20
+			15 00 02 c0 09
+			15 00 02 c1 78
+			15 00 02 c2 78
+			15 64 02 d0 88
+			39 00 04 e0 00 00 02
+			39 00 0c e1 04 b0 06 b0 05 b0 07 b0 00 44 44
+			39 00 0d e2 20 20 44 44 96 a0 00 00 96 a0 00 00
+			39 00 05 e3 00 00 22 22
+			39 00 03 e4 44 44
+			39 00 11 e5 0c 90 b0 a0 0e 92 b0 a0 08 8c b0 a0 0a 8e b0 a0
+			39 00 05 e6 00 00 22 22
+			39 00 03 e7 44 44
+			39 00 11 e8 0d 91 b0 a0 0f 93 b0 a0 09 8d b0 a0 0b 8f b0 a0
+			39 00 03 e9 36 00
+			39 00 08 eb 00 00 e4 e4 44 88 40
+			39 00 11 ed c1 a2 bf 0f 67 45 ff ff ff ff 54 76 f0 fb 2a 1c
+			39 00 07 ef 10 0d 04 08 3f 1f
+			39 00 06 ff 77 01 00 00 13
+			39 00 03 e8 00 0e
+			39 00 06 ff 77 01 00 00 00
+			15 78 02 11 00
+			39 00 06 ff 77 01 00 00 13
+			39 0a 03 e8 00 0c
+			39 00 03 e8 00 00
+			39 00 06 ff 77 01 00 00 00
+			15 14 02 29 00
+		];
+
+		display-timings {
+			timing-0 {
+				clock-frequency = <24864000>;
+				hactive = <480>;
+				vactive = <640>;
+
+				hsync-len = <20>;
+				hback-porch = <20>;
+				hfront-porch = <40>;
+
+				vsync-len = <20>;
+				vback-porch = <20>;
+				vfront-porch = <40>;
+			};
+		};
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				st7701_in: endpoint {
+					remote-endpoint = <&dsi_out_st7701>;
+				};
+			};
+		};
+	};
+};

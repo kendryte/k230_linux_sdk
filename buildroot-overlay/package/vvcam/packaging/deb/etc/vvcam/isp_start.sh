@@ -6,6 +6,7 @@ modprobe vvcam_vb
 modprobe k230_sensor
 modprobe vvcam_isp_subdev
 modprobe vvcam_video  mcm_mask=1
+modprobe nonai2d
 
 # Debian + CONFIG_RT_GROUP_SCHED: default sched_rt_runtime_us blocks SCHED_RR
 # even for root (chrt EPERM). Disable bandwidth limit so isp_media_server

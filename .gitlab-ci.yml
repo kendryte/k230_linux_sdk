@@ -336,7 +336,6 @@ before_script:
   - uptime
   - pwd
   - uname -a
-  - sudo pip3 install pcpp
   - cat /etc/issue
   - echo $CI_PROJECT_DIR
   - echo $CI_PROJECT_NAME
@@ -610,6 +609,12 @@ before_script:
             ls -alht output/${CONF}/images/ || exit 1;
             ls -alht -L ${src_file} || exit 1;
             sudo cp -rf --sparse=always -L ${src_file} ${DST_DIR}/${SUB_DIR}/sysimage-sdcard.img.gz;
+            echo "${TFTP_LOCAL_SERVER_KEY}" > ~/.ssh/tftp_id_ed25519 || exit 1;
+            chmod 600 ~/.ssh/tftp_id_ed25519;
+            ssh-keygen -y -f ~/.ssh/tftp_id_ed25519 ;
+            ssh -i ~/.ssh/tftp_id_ed25519  ${TFTP_LOCAL_SERVER} "find ${DST_DIR}  -mtime +3 \( -type f -o -type d -empty \) -delete; mkdir -p ${DST_DIR}/${SUB_DIR}/" || exit 1;
+            scp -i ~/.ssh/tftp_id_ed25519 ${src_file} ${TFTP_LOCAL_SERVER}:${DST_DIR}/${SUB_DIR}/sysimage-sdcard.img.gz || exit 1;
+            rm -f ~/.ssh/tftp_id_ed25519;
             echo "${DST_DIR}/${SUB_DIR}/";
             ls -alht "${DST_DIR}/${SUB_DIR}/" || exit 1;
             sysimage_md5=$(md5sum ${DST_DIR}/${SUB_DIR}/sysimage-sdcard.img.gz | awk '{print $1}');
@@ -794,7 +799,7 @@ before_script:
       echo "---start to load image in for loop";
       stime=$(date +'%Y-%m-%d %H:%M:%S');
       echo "---load image start time: $stime";
-      load_cmd="./bin/aiload --file_name=$NFS_CASE_FOLDER/${TEST_ENV}.yml";
+      load_cmd="./bin/aiload --file_name=$NFS_CASE_FOLDER/${TEST_ENV}.yml --server=10.100.105.142";
       echo "${load_cmd}";
       for i in {1..6}; do
         if [ $i -eq 6 ]

@@ -10,7 +10,7 @@ config BR2_PACKAGE_RTSP_DISPLAY_DEMO
 	# Only for nonai2d-v4l2-controls.h, which names the control that puts
 	# the 2D engine into colour conversion mode. The module itself has to
 	# be loaded at run time for the fourth channel onwards.
-	select BR2_PACKAGE_NONAI2D
+	select BR2_PACKAGE_K230_DRIVERS_NONAI2D
 	help
 	  Two programs.
 

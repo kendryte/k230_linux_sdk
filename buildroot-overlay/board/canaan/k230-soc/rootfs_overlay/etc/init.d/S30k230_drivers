@@ -1,0 +1,72 @@
+#!/bin/sh
+
+start() {
+    # snd-soc-canaan-k230-inno's probe() looks up canaan-designware_i2s (its
+    # cpu/platform DAI) and snd-soc-inno-k230_codec (its codec DAI) by
+    # of_node; loading it before either returns -EPROBE_DEFER on this first
+    # attempt (dmesg: "failed to register card: -517") and only succeeds once
+    # ASoC's deferred-probe retry fires later. Load the component drivers
+    # first so registration succeeds on the first try.
+    modprobe snd-soc-canaan-k230-audio
+    modprobe canaan-designware_i2s
+    modprobe snd-soc-inno-k230_codec
+    modprobe snd-soc-canaan-k230-inno
+    modprobe snd-soc-canaan-k230-pdm
+
+    # panel-canaan-universal must load before canaan-drm: canaan-drm's first
+    # component_bind_all() fails if the panel isn't registered yet, and the
+    # retry path once the panel shows up has a bug that corrupts the kernel
+    # heap (reproducible oops days later in unrelated code - dmesg, netlink,
+    # sshd). In-tree this never happened because drivers/gpu/drm/Makefile
+    # links panel/ before canaan/, so canaan-drm always found the panel
+    # already registered on its first bind attempt.
+    modprobe k230-gdma
+    modprobe panel-canaan-universal
+    modprobe canaan-drm
+
+    modprobe k230_dw200
+    modprobe k230_gnne
+    modprobe k230_ai2d
+    modprobe amvx
+    modprobe noc
+}
+
+stop() {
+    rmmod noc 2>/dev/null
+    rmmod amvx 2>/dev/null
+    rmmod k230_ai2d 2>/dev/null
+    rmmod k230_gnne 2>/dev/null
+    rmmod k230_dw200 2>/dev/null
+
+    # canaan-drm's canaan_dsi_unbind oopses on unbind/rmmod (pre-existing
+    # kernel bug, not specific to this driver layout) - leave the display
+    # pipeline loaded, the kernel tears it down anyway on reboot/poweroff.
+    # Fix canaan_dsi_unbind, then uncomment:
+    # rmmod panel-canaan-universal 2>/dev/null
+    # rmmod canaan-drm 2>/dev/null
+    # rmmod k230-gdma 2>/dev/null
+
+    rmmod snd-soc-inno-k230_codec 2>/dev/null
+    rmmod canaan-designware_i2s 2>/dev/null
+    rmmod snd-soc-canaan-k230-pdm 2>/dev/null
+    rmmod snd-soc-canaan-k230-inno 2>/dev/null
+    rmmod snd-soc-canaan-k230-audio 2>/dev/null
+}
+
+case "$1" in
+  start)
+    start
+    ;;
+  stop)
+    stop
+    ;;
+  restart|reload)
+    stop
+    start
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart}"
+    exit 1
+esac
+
+exit $?

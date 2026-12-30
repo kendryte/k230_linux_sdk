@@ -1,0 +1,83 @@
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Subject: [PATCH] soc: canaan, clk: k230: fix AI power domain and clock so the AI accelerator actually works
+
+The AI power domain and the AI clock mux/rate are two halves of the
+same fix: making the AI accelerator domain usable. Keep the AI power
+domain always-on like DISP/VPU (dropping the unused hardlock_disp*
+reservation-ID bookkeeping and the "AI hardlock" OF property reads
+that nothing uses), and fix the AI composite clock so it actually
+gets set to the right rate and the multiplexer switch preserves the
+gate register instead of clobbering it. Reverting either half alone
+would just leave the AI domain half-broken, so keep them as one
+patch.
+
+diff --git a/drivers/soc/canaan/k230-power-domains.c b/drivers/soc/canaan/k230-power-domains.c
+index 5ca7cc1c7..0ecbcd0c3 100644
+--- a/drivers/soc/canaan/k230-power-domains.c
++++ b/drivers/soc/canaan/k230-power-domains.c
+@@ -43,9 +43,7 @@ struct k230_pm_domain {
+ #define PM_PWR_REPAIR_STAT(pd) ((pd)->reg_offset[REG_PM_REPAIR_STAT])
+ 
+ static void __iomem *sysctl_power_base;
+-static u32 hardlock_disp;
+-static u32 hardlock_disp_cpu0;
+-static u32 hardlock_disp_cpu1;
++
+ 
+ static int k230_power_on(struct generic_pm_domain *domain)
+ {
+@@ -160,7 +158,7 @@ int k230_pd_probe(struct platform_device *pdev,
+ 		return PTR_ERR(sysctl_power_base);
+ 
+ 	k230_pm_domains[K230_PM_DOMAIN_CPU1]->flags |= GENPD_FLAG_ALWAYS_ON;
+-	k230_pm_domains[K230_PM_DOMAIN_AI]->flags |= GENPD_FLAG_ALWAYS_ON;
++	//k230_pm_domains[K230_PM_DOMAIN_AI]->flags |= GENPD_FLAG_ALWAYS_ON;
+ 	// k230_pm_domains[K230_PM_DOMAIN_VPU]->flags |= GENPD_FLAG_ALWAYS_ON;
+ 	k230_pm_domains[K230_PM_DOMAIN_DPU]->flags |= GENPD_FLAG_ALWAYS_ON;
+ 
+@@ -168,7 +166,7 @@ int k230_pd_probe(struct platform_device *pdev,
+ 		k230_pm_domains[i]->power_on = k230_power_on;
+ 		k230_pm_domains[i]->power_off = k230_power_off;
+ 
+-		if (i == K230_PM_DOMAIN_DISP || i == K230_PM_DOMAIN_VPU)
++		if (i == K230_PM_DOMAIN_DISP || i == K230_PM_DOMAIN_VPU || i == K230_PM_DOMAIN_AI)
+ 			pm_genpd_init(k230_pm_domains[i], NULL, true);
+ 		else
+ 			pm_genpd_init(k230_pm_domains[i], NULL, false);
+@@ -176,12 +174,6 @@ int k230_pd_probe(struct platform_device *pdev,
+ 
+ 	of_genpd_add_provider_onecell(pdev->dev.of_node, genpd_data);
+ 
+-	of_property_read_u32_index(pdev->dev.of_node, "hardlock", 0,
+-				   &hardlock_disp);
+-	of_property_read_u32_index(pdev->dev.of_node, "hardlock", 1,
+-				   &hardlock_disp_cpu0);
+-	of_property_read_u32_index(pdev->dev.of_node, "hardlock", 2,
+-				   &hardlock_disp_cpu1);
+ 
+ 	dev_info(&pdev->dev, "powerdomain init ok\n");
+ 
+diff --git a/drivers/clk/clk-k230.c b/drivers/clk/clk-k230.c
+old mode 100644
+new mode 100755
+index 71d38f7d4..ac022ef1e
+--- a/drivers/clk/clk-k230.c
++++ b/drivers/clk/clk-k230.c
+@@ -499,6 +499,8 @@ static int k230_clk_composite_set_parent(struct clk_hw *hw, u8 index)
+ 				  << k230_composite->mux_shift;
+ 
+ 	spin_lock_irqsave(k230_composite->composite_spinlock, flags);
++	composite_mux_value |= readl(k230_composite->gate_reg) &
++		    ~(k230_composite->mux_mask << k230_composite->mux_shift);
+ 	writel(composite_mux_value, k230_composite->mux_reg);
+ 	spin_unlock_irqrestore(k230_composite->composite_spinlock, flags);
+ 
+@@ -765,7 +767,7 @@ static struct clk *_of_cannan_k230_clk_composite_setup(struct device_node *node)
+ 	init.parent_names = parent_name;
+ 	init.name = node->name;
+ 	init.ops = p_clk_ops;
+-	init.flags = CLK_IS_BASIC /*|flags*/;
++	init.flags = CLK_IS_BASIC | CLK_SET_RATE_NO_REPARENT/*|flags*/;
+ 	k230_clk_composite->hw.init = &init;
+ 
+ 	hw = &k230_clk_composite->hw;

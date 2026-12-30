@@ -1,0 +1,22 @@
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Subject: [PATCH] spi: dw-mmio: use platform_get_irq_optional for k230 extra IRQ probing
+
+Avoid spurious "IRQ index N not found" error logs when the k230 SPI
+controller's IRQ enumeration loop naturally runs past the last
+defined interrupt; platform_get_irq_optional() has identical
+semantics but stays silent on a missing index.
+
+---
+diff --git a/drivers/spi/spi-dw-mmio.c b/drivers/spi/spi-dw-mmio.c
+index 21782006f..5a43b36f9 100644
+--- a/drivers/spi/spi-dw-mmio.c
++++ b/drivers/spi/spi-dw-mmio.c
+@@ -278,7 +278,7 @@ static int dw_spi_canaan_k230_init(struct platform_device *pdev,
+ 	dwsmmio->dws.ip = DW_HSSI_ID;
+ 	dwsmmio->dws.caps = DW_SPI_CAP_INDEP_IRQ;
+ 	for (i = 1; i < ARRAY_SIZE(dwsmmio->dws.irqs); i++) {
+-		irq = platform_get_irq(pdev, i);
++		irq = platform_get_irq_optional(pdev, i);
+ 		if (irq < 0)
+ 			return 0;
+ 		dwsmmio->dws.irqs[i - 1] = irq;

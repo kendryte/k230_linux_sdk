@@ -1,0 +1,62 @@
+From: Canaan K230 BSP <bsp@canaan-creative.com>
+Subject: [PATCH] media: platform: add shim Kconfig options for k230_vpu/vvcam vb2 dependencies
+
+VIDEOBUF2_DMA_SG and VIDEOBUF2_DMA_CONTIG have no Kconfig prompt of
+their own; they were previously only reachable via the in-tree VPU
+driver's (VPU_CANAAN) "select". Since that driver moved out of the
+kernel tree (see 0001-media-canaan-remove-in-tree-drivers.patch)
+into an out-of-tree buildroot package, it can no longer select
+kernel-internal symbols, so both out-of-tree modules that actually
+need them lost access:
+
+- k230_vpu (buildroot-overlay/package/k230_drivers/src/vpu) needs
+  VIDEOBUF2_DMA_SG for its vb2 queue.
+- vvcam (buildroot-overlay/package/vvcam) needs VIDEOBUF2_DMA_CONTIG:
+  vvcam_video.ko calls vb2_dma_contig_memops, which only exists when
+  this symbol is built in; this one is easy to miss since it isn't
+  k230_vpu that needs it, surfacing only as
+  "ERROR: modpost: \"vb2_dma_contig_memops\" [...] undefined!" the
+  next time vvcam's kernel module is rebuilt from a clean tree.
+
+Add two tiny visible shim options whose only job is to select each
+symbol back on when the corresponding out-of-tree package is enabled.
+
+---
+diff --git a/drivers/media/platform/Kconfig b/drivers/media/platform/Kconfig
+index ee579916f..139c921ff 100644
+--- a/drivers/media/platform/Kconfig
++++ b/drivers/media/platform/Kconfig
+@@ -86,4 +86,33 @@ source "drivers/media/platform/verisilicon/Kconfig"
+ source "drivers/media/platform/via/Kconfig"
+ source "drivers/media/platform/xilinx/Kconfig"
+ 
++config K230_VPU_OOT_DMA_SG
++	bool "K230 out-of-tree VPU module support (vb2 dma-sg)"
++	select VIDEOBUF2_DMA_SG
++	help
++	  VIDEOBUF2_DMA_SG has no visible Kconfig prompt of its own and is
++	  normally only reachable via "select" from an in-tree driver's
++	  Kconfig entry. The K230 VPU (amvx) driver used to select it this
++	  way, but has moved out of the kernel tree into an out-of-tree
++	  buildroot package (buildroot-overlay/package/k230_drivers/src/vpu)
++	  and can no longer select kernel-internal symbols directly. This
++	  shim option exists only to pull VIDEOBUF2_DMA_SG back in for that
++	  out-of-tree module; it has no effect of its own.
++
++config K230_VVCAM_OOT_DMA_CONTIG
++	bool "K230 vvcam ISP video path support (vb2 dma-contig)"
++	select VIDEOBUF2_DMA_CONTIG
++	help
++	  VIDEOBUF2_DMA_CONTIG has no visible Kconfig prompt of its own and
++	  was only reachable via "select" from the in-tree Canaan VPU
++	  driver's Kconfig entry (VPU_CANAAN). That driver has moved out of
++	  the kernel tree (see
++	  0001-media-canaan-remove-in-tree-drivers.patch), so it no
++	  longer selects this symbol - even though it isn't k230_vpu that
++	  actually needs VIDEOBUF2_DMA_CONTIG, it's vvcam
++	  (buildroot-overlay/package/vvcam): vvcam_video.ko calls
++	  vb2_dma_contig_memops, which only exists when this symbol is
++	  built in. This shim option exists only to pull
++	  VIDEOBUF2_DMA_CONTIG back in; it has no effect of its own.
++
+ endif # MEDIA_PLATFORM_DRIVERS

@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-2.0 OR MIT
+/*
+ * Copyright (C) 2024 Yangyu Chen <cyy@cyyself.name>
+ */
+
+#include "k230.dtsi"
+#include "display-st7701-480x800.dtsi"
+
+/ {
+	model = "Banana Pi CanMV K230D Zero";
+	compatible = "canaan,canmv-k230", "canaan,kendryte-k230";
+
+	aliases {
+		serial2 = &uart2;
+		mmc0 = &mmc_sd0;
+		mmc1 = &mmc_sd1;
+		i2c4 = &i2c4; /* hardware I2C4 -> /dev/i2c-4 */
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+		bootargs = "root=/dev/mmcblk0p2 loglevel=8 rw rootdelay=4 \
+						rootfstype=ext4 console=ttyS0,115200  earlycon=sbi";
+	};
+
+	ddr: memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x0 0x0 0x8000000>;
+	};
+
+	sound {
+		status                      = "okay";
+		compatible                  = "canaan,k230-audio-inno";
+		canaan,model                = "K230_I2S_INNO";
+		canaan,k230-i2s-controller  = <&i2s>;
+		canaan,k230-audio-codec     = <&inno_codec>;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+&uart2 {
+	status = "okay";
+};
+&mmc_sd0 {
+        status = "okay";
+        no-1-8-v;
+        // rx_delay_line = <0x0d>;
+        // tx_delay_line = <0xc0>;
+};
+&mmc_sd1{
+	status = "okay";
+	no-1-8-v;
+	cap-sd-highspeed;
+	mshc_ctrl_r = <0x00>;
+};
+&usb0 {
+	status = "okay";
+};
+&usb1 {
+	status = "okay";
+};
+
+&i2c4 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c4_pins>;
+	touchscreen@38 {
+		compatible = "edt,edt-ft5306";
+		reg = <0x38>;
+		reset-gpios = <&gpio1_ports 4 GPIO_ACTIVE_LOW>;
+		interrupt-parent = <&gpio1_ports>;
+		interrupts = <27 IRQ_TYPE_EDGE_FALLING>;
+		touchscreen-size-x = <480>;
+		touchscreen-size-y = <800>;
+	};
+};
+
+&lcd {
+	dsi_reset-gpios = <&gpio1_ports 5 GPIO_ACTIVE_HIGH>;
+};
+
+&mipi0 {
+	// set to csi2
+	id = <2>;
+	reg = <0x0 0x9000a800 0x0 0x800>;
+	interrupts = <121 IRQ_TYPE_LEVEL_HIGH>;
+	resets = <&sysctl_reset
+			  K230_RESET_CSI2_REG_OFFSET
+			  K230_RESET_CSI2_TYPE
+			  K230_RESET_CSI2_DONE_BIT
+			  K230_RESET_CSI2_ASSERT_BIT>,
+			 <&sysctl_reset
+			  K230_RESET_M2_REG_OFFSET
+			  K230_RESET_M2_TYPE
+			  K230_RESET_M2_DONE_BIT
+			  K230_RESET_M2_ASSERT_BIT>;
+	status = "okay";
+};
+
+&mipi1 {
+	status = "disabled";
+};
+
+&mipi2 {
+	status = "disabled";
+};
+
+/ {
+	cameras {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				isp_mipi0_in: endpoint {
+					remote-endpoint = <&cam0_out>;
+				};
+			};
+		};
+
+		/* CSI2 connector has no MCLK. Pin 17 is CAM0_GPIO / GPIO62. */
+		cam_port0: camera-port@0 {
+			reg = <0>;
+			compatible = "canaan,k230-camera-port";
+			canaan,csi-id = <2>;
+			i2c-bus = <&i2c4>;
+			canaan,mclk-id = <0>;
+			canaan,mclk-chip-clk = <0>;
+			reset-gpios = <&gpio1_ports 30 GPIO_ACTIVE_HIGH>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&cam0_gpio_pins>;
+			canaan,default-mode = <0>;
+			status = "okay";
+
+			port {
+				cam0_out: endpoint {
+					remote-endpoint = <&isp_mipi0_in>;
+					data-lanes = <1 2>;
+				};
+			};
+		};
+	};
+};
+
+&iomux {
+	i2c4_pins: i2c4-pins {
+		pins = K230_IO7, K230_IO8;
+		function = "alt2";
+		bias-pull-up;
+	};
+
+	cam0_gpio_pins: cam0-gpio-pins {
+		pins = K230_IO62;
+		function = K230_IO62_GPIO62;
+	};
+};

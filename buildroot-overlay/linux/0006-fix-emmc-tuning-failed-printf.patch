@@ -1,0 +1,24 @@
+From 6c351e47027f2b1f0159cfdb96a8e76a80de96f6 Mon Sep 17 00:00:00 2001
+From: wangjianxin <wangjianxin@canaan-creative.com>
+Date: Thu, 18 Dec 2025 17:03:23 +0800
+Subject: [PATCH] fix emmc tuning failed printf
+
+---
+ drivers/mmc/host/sdhci-of-kendryte.c    | 1 +
+ 1 file changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/mmc/host/sdhci-of-kendryte.c b/drivers/mmc/host/sdhci-of-kendryte.c
+index ba8fd024f..748c4a58b 100644
+--- a/drivers/mmc/host/sdhci-of-kendryte.c
++++ b/drivers/mmc/host/sdhci-of-kendryte.c
+@@ -329,6 +329,7 @@ static int dwcmshc_probe(struct platform_device *pdev)
+ 				sizeof(struct dwcmshc_priv));
+ 	if (IS_ERR(host))
+ 		return PTR_ERR(host);
++	host->tuning_loop_count = 128;
+ 
+ 	/*
+ 	 * extra adma table cnt for cross 128M boundary handling.
+-- 
+2.25.1
+

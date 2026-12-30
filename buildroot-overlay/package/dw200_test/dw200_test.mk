@@ -10,12 +10,13 @@ DW200_TEST_LICENSE = GPL-2.0
 DW200_TEST_INSTALL_TARGET = YES
 DW200_TEST_SUPPORTS_IN_SOURCE_BUILD = NO
 
-DW200_TEST_DEPENDENCIES += libdrm linux
+DW200_TEST_DEPENDENCIES += libdrm
 
-# The driver ABI lives in the kernel tree; take it from there rather than
-# keeping a second copy that can drift.
+# The driver ABI's canonical copy lives with the out-of-tree k230_drivers
+# package (dw200 sub-driver); take it from there rather than keeping a
+# second copy that can drift.
 define DW200_TEST_INSTALL_UAPI_HEADER
-	$(INSTALL) -D -m 0644 $(LINUX_DIR)/include/uapi/linux/k230_dw200.h \
+	$(INSTALL) -D -m 0644 $(realpath $(TOPDIR))/package/k230_drivers/src/dw200/k230_dw200.h \
 		$(STAGING_DIR)/usr/include/linux/k230_dw200.h
 endef
 

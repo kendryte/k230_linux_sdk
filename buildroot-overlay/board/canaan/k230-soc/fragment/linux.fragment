@@ -9,7 +9,6 @@ CONFIG_MEDIA_SUPPORT=y
 CONFIG_VIDEO_DEV=y
 CONFIG_VIDEO_V4L2=y
 CONFIG_V4L2_MEM2MEM_DEV=y
-CONFIG_VIDEOBUF2_DMA_CONTIG=y
 CONFIG_V4L_TEST_DRIVERS=y
 CONFIG_VIDEO_VIM2M=m
 CONFIG_PINCTRL_K230_IOMUX=y
@@ -20,6 +19,39 @@ CONFIG_UBIFS_FS=y
 CONFIG_UBIFS_FS_ADVANCED_COMPR=y
 # SPARSEMEM_EXTREME allocates a 16MB mem_section root table sized by MAX_PHYSMEM_BITS=56
 CONFIG_FLATMEM_MANUAL=y
-CONFIG_K230_DW200_DRIVER=y
+# K230_DW200_DRIVER has no in-tree Kconfig entry anymore (its add/remove
+# patch pair was collapsed to nothing, see misc: retire dead-weight linux
+# patches) - the out-of-tree k230_drivers package sets it via
+# K230_DRIVERS_MODULE_MAKE_OPTS on the make command line instead.
 # UBI on SPI NOR needs the 64KiB erase block the image is built for, not 4KiB
 # CONFIG_MTD_SPI_NOR_USE_4K_SECTORS is not set
+# The out-of-tree k230_drivers package's vpu/amvx driver needs
+# VIDEOBUF2_DMA_SG, which has no Kconfig prompt of its own (can't be set
+# directly here, see
+# linux/0002-media-platform-add-k230-vpu-oot-dma-sg-shim.patch) - go
+# through the shim option that patch adds instead.
+CONFIG_K230_VPU_OOT_DMA_SG=y
+# Same situation for the out-of-tree k230_drivers package's audio drivers
+# (DMAENGINE_PCM, REGMAP_I2C) and drm/gdma/panel_canaan drivers
+# (DRM_GEM_DMA_HELPER, DRM_MIPI_DSI, VIDEOMODE_HELPERS) - see
+# linux/0001-media-canaan-remove-in-tree-drivers.patch.
+# CONFIG_DRM itself has a visible prompt and can be set directly.
+CONFIG_K230_AUDIO_OOT_DMAENGINE_PCM=y
+CONFIG_K230_AUDIO_OOT_REGMAP_I2C=y
+CONFIG_DRM=y
+CONFIG_K230_DRM_OOT=y
+# arch/riscv/configs/k230_defconfig sets DRM_LONTIUM_LT9611=y, but that
+# defconfig doesn't itself set CONFIG_DRM=y (this fragment does, merged
+# in a later, separate pass) - DRM_LONTIUM_LT9611 lives inside drivers/
+# gpu/drm/bridge/Kconfig's "Display Interface Bridges" menu, which is
+# "depends on DRM && DRM_BRIDGE", so while the base defconfig alone is
+# being applied that menu is invisible and its =y assignment is silently
+# dropped before CONFIG_DRM ever gets turned on. Re-assert it here, in
+# the same pass that turns DRM on, or the HDMI bridge driver silently
+# never gets built.
+CONFIG_DRM_LONTIUM_LT9611=y
+# vvcam (vvcam_video.ko) needs VIDEOBUF2_DMA_CONTIG, which also has no
+# Kconfig prompt of its own and used to come along for free via VPU_CANAAN's
+# "select" before that driver moved out of the kernel tree - see
+# linux/0002-media-platform-add-k230-vpu-oot-dma-sg-shim.patch.
+CONFIG_K230_VVCAM_OOT_DMA_CONTIG=y

@@ -7,8 +7,8 @@ config BR2_PACKAGE_SMART_IPC
 	select BR2_PACKAGE_LIBVCODEC
 	select BR2_PACKAGE_DISPLAY
 	# osd2d.c drives the 2D engine over V4L2; the ioctl numbers come from
-	# nonai2d-v4l2-controls.h, which the nonai2d package puts in staging.
-	select BR2_PACKAGE_NONAI2D
+	# nonai2d-v4l2-controls.h, which k230_drivers puts in staging.
+	select BR2_PACKAGE_K230_DRIVERS_NONAI2D
 	# RTSP output goes through librtsp_server, which is live555
 	select BR2_PACKAGE_LIVE555
 	select BR2_PACKAGE_LIB_RTSPSERVER

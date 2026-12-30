@@ -160,7 +160,7 @@ gen_uboot_bin()
 gen_linux_bin ()
 {
 	local mkimage="${UBOOT_BUILD_DIR}/tools/mkimage"
-	local first_dtb="$(grep BR2_LINUX_KERNEL_INTREE_DTS_NAME ${BR2_CONFIG} | cut -d / -f2 | tr -d '"' |  cut -d ' ' -f1).dtb"
+	local first_dtb="$(basename "$(grep '^BR2_LINUX_KERNEL_CUSTOM_DTS_PATH=' ${BR2_CONFIG} | cut -d '"' -f2 | awk '{print $1}')" .dts).dtb"
 	local CONFIG_MEM_LINUX_SYS_BASE=$(cat ${UBOOT_BUILD_DIR}/board/canaan/common/sdk_autoconf.h | grep CONFIG_MEM_LINUX_SYS_BASE | awk '{print $3}')
 
 	grep -q "^BR2_CANAAN_GEN_SPI_NAND_IMG=y$" ${BR2_CONFIG} || grep -q "^BR2_CANAAN_GEN_SPI_NOR_IMG=y$" ${BR2_CONFIG} || return 0
@@ -265,13 +265,14 @@ gen_boot_ext4_copy_dtb()
 	rm -rf *.dtb
 	cp ../*.dtb .;
 
-	# Every board now ships exactly one dtb (BR2_LINUX_KERNEL_INTREE_DTS_NAME
-	# lists a single name); U-Boot's ft_board_setup() patches the display
-	# nodes in it at boot instead of picking between a separate lcd/hdmi
-	# dtb pair. k.dtb is a symlink to it, so U-Boot can just
-	# "ext4load .../k.dtb" directly instead of reading a name out of a
-	# file and loading that by a second, separate path.
-	local first_dtb="$(grep BR2_LINUX_KERNEL_INTREE_DTS_NAME ${BR2_CONFIG} | cut -d / -f2 | tr -d '"' |  cut -d ' ' -f1).dtb"
+	# Every board ships one primary dtb - the first .dts entry in
+	# BR2_LINUX_KERNEL_CUSTOM_DTS_PATH (any variant dtbs like -4lane come
+	# after it). U-Boot's ft_board_setup() patches the display nodes in it
+	# at boot instead of picking between a separate lcd/hdmi dtb pair.
+	# k.dtb is a symlink to it, so U-Boot can just "ext4load .../k.dtb"
+	# directly instead of reading a name out of a file and loading that by
+	# a second, separate path.
+	local first_dtb="$(basename "$(grep '^BR2_LINUX_KERNEL_CUSTOM_DTS_PATH=' ${BR2_CONFIG} | cut -d '"' -f2 | awk '{print $1}')" .dts).dtb"
 	ln -sf  "${first_dtb}"  k.dtb;
 
 	cd  -;

@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: GPL-2.0 OR MIT
+/*
+ * Copyright (C) 2024 Yangyu Chen <cyy@cyyself.name>
+ */
+
+#include "k230.dtsi"
+#include "display-hx8399-1080x1920.dtsi"
+
+/ {
+	model = "Kendryte K230 EVB";
+	compatible = "canaan,k230-usip-lp3-evb", "canaan,kendryte-k230";
+
+	aliases {
+		serial3 = &uart3;
+		mmc0 = &mmc_sd0;
+		mmc1 = &mmc_sd1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	ddr: memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x0 0x0 0x20000000>;
+	};
+
+	sound {
+		status                      = "okay";
+		compatible                  = "canaan,k230-audio-inno";
+		canaan,model                = "K230_I2S_INNO";
+		canaan,k230-i2s-controller  = <&i2s>;
+		canaan,k230-audio-codec     = <&inno_codec>;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+&uart3 {
+	status = "okay";
+};
+
+&mmc_sd0{
+	status = "okay";
+	is_emmc;
+    io_fixed_1v8;
+    mmc-hs200-1_8v;
+	non-removable;
+	no-sdio;
+	no-sd;
+};
+
+&mmc_sd1{
+	status = "okay";
+	no-1-8-v;
+	cap-sd-highspeed;
+	mshc_ctrl_r = <0x00>;
+	no-sdio;
+};
+
+&usb0 {
+	status = "okay";
+};
+
+&usb1 {
+	status = "okay";
+};
+
+&i2c4 {
+	status = "okay";
+	gt911: touchscreen@5d {
+		compatible = "goodix,gt911";
+		reg = <0x14>;
+
+		interrupt-parent = <&gpio0_ports>;
+		interrupts = <29 IRQ_TYPE_EDGE_RISING>; /*IRQ_TYPE_LEVEL_HIGH*/
+		irq-gpios = <&gpio0_ports 29 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio0_ports 30 GPIO_ACTIVE_HIGH>;
+
+		goodix,cfg-group0 = [
+			44 38 04 80 07 05 35 00 01 08
+			28 08 50 32 03 05 00 00 00 00
+			11 11 05 18 1A 1E 14 89 29 0C
+			3D 3F 0C 08 00 00 00 2A 02 2C
+			32 00 00 00 00 03 64 32 00 00
+			00 2D 5A 94 D5 02 00 00 00 04
+			8E 30 00 80 37 00 74 3F 00 69
+			49 00 60 54 00 60 00 00 00 00
+			00 00 00 00 00 00 00 00 00 00
+			00 00 00 00 00 00 00 00 00 00
+			00 00 00 00 00 00 00 00 00 00
+			00 00 18 16 14 12 10 0E 0C 0A
+			08 06 04 02 FF FF 00 00 00 00
+			00 00 00 00 00 00 00 00 00 00
+			00 00 00 02 04 06 08 0A 0F 10
+			12 22 21 20 1F 1E 1D 1C 18 16
+			FF FF FF FF FF FF FF FF 00 00
+			00 00 00 00 00 00 00 00 00 00
+			00 00 00 00 34 01
+		];
+		status = "okay";
+	};
+};
+
+&lcd {
+	dsi_reset-gpios = <&gpio0_ports 9 GPIO_ACTIVE_HIGH>;
+	backlight_gpio-gpios = <&gpio0_ports 31 GPIO_ACTIVE_HIGH>;
+};
+
+&i2c0 {
+	status = "okay";
+};
+
+&mipi0 {
+	status = "okay";
+};
+
+&mipi1 {
+	status = "disabled";
+};
+
+&mipi2 {
+	status = "disabled";
+};
+
+&spi0 {
+	status = "okay";
+	spi-flash@0 {
+		compatible = "spi-nand";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		reg = <0>;
+        rx-sample-delay-ns = <5>;
+		spi-max-frequency = <50000000>;
+		// spi-tx-bus-width = <4>;
+		// spi-rx-bus-width = <4>;
+		status = "okay";
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+                reg = <0 0x80000>;
+                label = "spl_uboot_a";
+            };
+			partition@80000 {
+                reg = <0x80000 0x80000>;
+                label = "spl_uboot_b";
+            };
+			partition@100000 {
+                reg = <0x100000 0x100000>;
+                label = "uboot_a";
+            };
+			partition@200000 {
+                reg = <0x200000 0x100000>;
+                label = "uboot_b";
+            };
+			partition@300000 {
+                reg = <0x300000 0x20000>;
+                label = "env_a";
+            };
+            partition@320000 {
+                reg = <0x320000  0x20000>;
+                label = "env_b";
+            };
+			partition@400000 {
+                reg = <0x400000  0x1000000>;
+                label = "sys_opensbi_linux_dtb";
+            };
+			partition@1400000 {
+                reg = <0x1400000  0x6400000>;
+                label = "rootfs_ubi";
+            };
+            partition@10000000 {
+                reg = <0 0x10000000>;
+                label = "all_flash";
+            };
+		};
+	};
+
+	/*
+	 * SPI NOR boot variant (GD25LX256E, 32MB) on the same chip select as
+	 * the NAND above.  Disabled by default; U-Boot enables this node and
+	 * disables the NAND one when the board boots from NOR.
+	 * Layout must match genimage_nor.cfg.
+	 */
+	spi_nor: flash@0 {
+		compatible = "jedec,spi-nor";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		reg = <0>;
+		rx-sample-delay-ns = <5>;
+		spi-max-frequency = <50000000>;
+		status = "disabled";
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				reg = <0x0 0x80000>;
+				label = "spl";
+			};
+			partition@80000 {
+				reg = <0x80000 0x280000>;
+				label = "uboot";
+			};
+			partition@300000 {
+				reg = <0x300000 0x20000>;
+				label = "env";
+			};
+			partition@400000 {
+				reg = <0x400000 0xc00000>;
+				label = "linux";
+			};
+			partition@1000000 {
+				reg = <0x1000000 0x1000000>;
+				label = "rootfs";
+			};
+		};
+	};
+};
+
+/ {
+	cameras {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				isp_mipi0_in: endpoint {
+					remote-endpoint = <&cam0_out>;
+				};
+			};
+		};
+
+		/* CSI0 + CSI1 PHY are one 4-lane connector. CSI1 stays off.
+		 * Crystal is 24 MHz. chip-clk = 1 selects the 74.25 MHz linear
+		 * tables and IMX335 does not output. HDR tables are 24 MHz.
+		 */
+		cam_port0: camera-port@0 {
+			reg = <0>;
+			compatible = "canaan,k230-camera-port";
+			canaan,csi-id = <0>;
+			i2c-bus = <&i2c0>;
+			canaan,mclk-id = <0>;
+			canaan,mclk-chip-clk = <0>;
+			reset-gpios = <&gpio1_ports 30 GPIO_ACTIVE_HIGH>;
+			canaan,default-mode = <0>;
+			status = "okay";
+
+			port {
+				cam0_out: endpoint {
+					remote-endpoint = <&isp_mipi0_in>;
+					data-lanes = <1 2 3 4>;
+				};
+			};
+		};
+	};
+};

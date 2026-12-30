@@ -12,12 +12,11 @@ LIBVPSS_INSTALL_TARGET = YES
 LIBVPSS_SUPPORTS_IN_SOURCE_BUILD = NO
 LIBVPSS_LICENSE = Apache-2.0
 
-LIBVPSS_DEPENDENCIES += linux
-
-# The driver ABI lives in the kernel tree; take it from there rather than
-# keeping a second copy that can drift.
+# The driver ABI's canonical copy lives with the out-of-tree k230_drivers
+# package (dw200 sub-driver); take it from there rather than keeping a
+# second copy that can drift.
 define LIBVPSS_INSTALL_UAPI_HEADER
-	$(INSTALL) -D -m 0644 $(LINUX_DIR)/include/uapi/linux/k230_dw200.h \
+	$(INSTALL) -D -m 0644 $(realpath $(TOPDIR))/package/k230_drivers/src/dw200/k230_dw200.h \
 		$(STAGING_DIR)/usr/include/linux/k230_dw200.h
 endef
 

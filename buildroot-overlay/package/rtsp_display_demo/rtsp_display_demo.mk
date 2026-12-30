@@ -11,10 +11,11 @@ RTSP_DISPLAY_DEMO_INSTALL_TARGET = YES
 RTSP_DISPLAY_DEMO_SUPPORTS_IN_SOURCE_BUILD = NO
 RTSP_DISPLAY_DEMO_LICENSE = Apache-2.0
 
-# nonai2d is here for its header alone: nonai2d-v4l2-controls.h carries the
-# control id the 2D engine is switched into colour conversion mode with.
+# k230_drivers (its nonai2d sub-driver) is here for its header alone:
+# nonai2d-v4l2-controls.h carries the control id the 2D engine is switched
+# into colour conversion mode with.
 RTSP_DISPLAY_DEMO_DEPENDENCIES = libvcodec display libdrm librtsp_client live555 \
-	nonai2d
+	k230_drivers
 
 define RTSP_DISPLAY_DEMO_BUILD_DEB
 	mkdir -p $(@D)/deb/DEBIAN

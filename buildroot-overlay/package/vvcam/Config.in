@@ -2,6 +2,7 @@ source "package/vvcam/packaging/isp-media-server/Config.in"
 
 config BR2_PACKAGE_VVCAM
     bool "K230 ISP server"
+    default y
     select BR2_PACKAGE_MXML
     select BR2_PACKAGE_LIBMICROHTTPD
     select BR2_PACKAGE_DISPLAY

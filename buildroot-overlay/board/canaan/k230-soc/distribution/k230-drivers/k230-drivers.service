@@ -1,0 +1,11 @@
+[Unit]
+Description = k230_drivers modules
+Before=network.target getty.target multi-user.target vvcam.service
+
+[Service]
+ExecStart = /etc/k230_drivers/load.sh
+RemainAfterExit=yes
+Type = oneshot
+
+[Install]
+WantedBy = basic.target

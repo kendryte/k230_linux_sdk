@@ -1,0 +1,1 @@
+obj-$(CONFIG_K230_DW200_DRIVER)     += k230_dw200.o
