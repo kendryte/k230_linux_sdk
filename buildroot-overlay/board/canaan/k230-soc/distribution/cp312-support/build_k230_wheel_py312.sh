@@ -210,6 +210,12 @@ grep -q "'LIBDIR': '${STAGING_DIR}/usr/lib'" "${SYSCFG_DIR}/${SYSCFG_NAME}.py" |
     exit 1
 }
 
+# This script may run as root (e.g. under sudo); dpkg -x then preserves the
+# .deb-packaged files' original modes/ownership, which can leave the sysroot
+# unwritable to whatever non-root user runs this script next, failing the
+# rm -rf above on the *following* run. Open it up now, while we still can.
+chmod -R a+w "${PY312_SYSROOT}"
+
 # ---------------------------------------------------------------------- flags
 # Keep in sync with buildroot-overlay/package/python-k230/python-k230.mk
 PYBIND11_INC="$("${HOSTPY}" -c 'import pybind11; print(pybind11.get_include())')"

@@ -21,3 +21,5 @@ fi
 ISP_MEDIA_SENSOR_BACKEND=v4l2 \
 	ISP_MEDIA_CONFIG_SOURCE="${ISP_MEDIA_CONFIG_SOURCE:-bin}" \
 	/usr/bin/isp_media_server  >/tmp/isp.err.log  2>&1 &
+
+vo_init &

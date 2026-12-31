@@ -111,9 +111,9 @@ $(OPENSBI_DIR)/.stamp_dotconfig:  $(OPENSBI_DIR)/.overlay_sync
 # tracking would never notice it.
 .PHONY: opensbi-overlay-prune
 opensbi-overlay-prune: $(OPENSBI_DIR)/.stamp_patched
-	@cd $(OPENSBI_OVERLAY_DIRS) && find . -type f | sed 's#^\./##' | sort > $(OPENSBI_DIR)/.overlay_manifest.new
+	@cd $(OPENSBI_OVERLAY_DIRS) && find . -type f | sed 's#^\./##' | LC_ALL=C sort > $(OPENSBI_DIR)/.overlay_manifest.new
 	@if [ -f $(OPENSBI_DIR)/.overlay_manifest ]; then \
-		comm -23 $(OPENSBI_DIR)/.overlay_manifest $(OPENSBI_DIR)/.overlay_manifest.new | while read -r f; do \
+		LC_ALL=C comm -23 $(OPENSBI_DIR)/.overlay_manifest $(OPENSBI_DIR)/.overlay_manifest.new | while read -r f; do \
 			[ -e "$(OPENSBI_DIR)/$$f" ] || continue; \
 			echo "opensbi: remove stale overlay file $$f"; \
 			rm -f "$(OPENSBI_DIR)/$$f"; \

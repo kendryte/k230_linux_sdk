@@ -20,4 +20,3 @@ modprobe k230_dw200
 modprobe k230_gnne
 modprobe k230_ai2d
 modprobe amvx
-modprobe noc

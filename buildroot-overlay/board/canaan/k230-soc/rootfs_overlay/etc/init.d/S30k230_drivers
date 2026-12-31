@@ -28,11 +28,9 @@ start() {
     modprobe k230_gnne
     modprobe k230_ai2d
     modprobe amvx
-    modprobe noc
 }
 
 stop() {
-    rmmod noc 2>/dev/null
     rmmod amvx 2>/dev/null
     rmmod k230_ai2d 2>/dev/null
     rmmod k230_gnne 2>/dev/null

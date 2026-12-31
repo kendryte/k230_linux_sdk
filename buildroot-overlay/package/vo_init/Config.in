@@ -1,5 +1,6 @@
 config BR2_PACKAGE_VO_INIT
     bool "vo_init"
+    default y
     select BR2_PACKAGE_LIB_DISPLAY
 
     help

@@ -597,9 +597,9 @@ $(UBOOT_DIR)/.stamp_dotconfig:  $(UBOOT_DIR)/.overlay_sync
 # tracking would never notice it.
 .PHONY: uboot-overlay-prune
 uboot-overlay-prune: $(UBOOT_DIR)/.stamp_patched
-	@cd $(UBOOT_OVERLAY_DIRS) && find . -type f | sed 's#^\./##' | sort > $(UBOOT_DIR)/.overlay_manifest.new
+	@cd $(UBOOT_OVERLAY_DIRS) && find . -type f | sed 's#^\./##' | LC_ALL=C sort > $(UBOOT_DIR)/.overlay_manifest.new
 	@if [ -f $(UBOOT_DIR)/.overlay_manifest ]; then \
-		comm -23 $(UBOOT_DIR)/.overlay_manifest $(UBOOT_DIR)/.overlay_manifest.new | while read -r f; do \
+		LC_ALL=C comm -23 $(UBOOT_DIR)/.overlay_manifest $(UBOOT_DIR)/.overlay_manifest.new | while read -r f; do \
 			[ -e "$(UBOOT_DIR)/$$f" ] || continue; \
 			echo "uboot: remove stale overlay file $$f"; \
 			rm -f "$(UBOOT_DIR)/$$f"; \

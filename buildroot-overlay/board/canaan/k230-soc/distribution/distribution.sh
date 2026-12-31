@@ -176,7 +176,7 @@ distribution_rootfs_replace() {
     cp "${target_dir}/lib/modules" "${distr_rootfs}/lib" -r
     cp "${K230_SDK_ROOT}/buildroot-overlay/package/k230_drivers/modprobe.d/"*.conf "${distr_rootfs}/lib/modprobe.d/"
     cp "${target_dir}/bin/sta.sh" "${distr_rootfs}/bin/"
-    #cp "${target_dir}/bin/reboot_to_upgrade" "${distr_rootfs}/bin/"
+    cp "${target_dir}/bin/reboot_to_upgrade" "${distr_rootfs}/bin/"
     cp "${target_dir}/bin/k230_iomux.py" "${distr_rootfs}/bin/"
     cat "${target_dir}/etc/version/release_version" >> "${distr_rootfs}/etc/issue"
 
@@ -205,6 +205,7 @@ distribution_rootfs_replace() {
         for deb_file in "${deb_dir}"/*.deb   "${deb_dir}"/remote_deb/*.deb; do
             [ -f "${deb_file}" ] && dpkg -x "${deb_file}" "${distr_rootfs}/"
         done
+        chmod -R a+wr  "${deb_dir}/remote_deb"
 
         # Restore opencv package
         [ -f "${opencv_backup}" ] && mv "${opencv_backup}" "${deb_dir}/k230-opencv4.deb"
@@ -225,10 +226,10 @@ distribution_rootfs_replace() {
     # rootfs_overlay/etc/init.d/S30k230_drivers), nothing here modprobes
     # them - install and enable a systemd unit for that.
     mkdir -p "${distr_rootfs}/etc/k230_drivers/"
-    cp "${K230_SDK_ROOT}/buildroot-overlay/board/canaan/k230-soc/distribution/k230-drivers/load.sh" \
+    cp "${K230_SDK_ROOT}/buildroot-overlay/package/k230_drivers/load.sh" \
         "${distr_rootfs}/etc/k230_drivers/load.sh"
     chmod +x "${distr_rootfs}/etc/k230_drivers/load.sh"
-    cp "${K230_SDK_ROOT}/buildroot-overlay/board/canaan/k230-soc/distribution/k230-drivers/k230-drivers.service" \
+    cp "${K230_SDK_ROOT}/buildroot-overlay/package/k230_drivers/k230-drivers.service" \
         "${distr_rootfs}/etc/systemd/system/k230-drivers.service"
     ln -sf /etc/systemd/system/k230-drivers.service "${distr_rootfs}/etc/systemd/system/basic.target.wants/k230-drivers.service"
 

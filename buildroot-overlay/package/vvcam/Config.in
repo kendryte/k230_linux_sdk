@@ -9,6 +9,7 @@ config BR2_PACKAGE_VVCAM
     select BR2_PACKAGE_ANDROID_TOOLS
     select BR2_PACKAGE_UMTPRD
     select BR2_PACKAGE_ISP_MEDIA_SERVER
+    select BR2_PACKAGE_VO_INIT
     help
         K230 ISP server
 

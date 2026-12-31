@@ -40,9 +40,9 @@ $(BR_SRC_DIR)/.overlay_sync: $(BR_SRC_DIR)/.download_extract $(BR_OVERLAY_FS)
 # make's normal "prerequisite newer than target" staleness check.
 .PHONY: overlay-prune
 overlay-prune: $(BR_SRC_DIR)/.download_extract
-	@cd $(BR_OVERLAY_DIR) && find . -type f -not -path "*-overlay*" -not -path "*linux-6.6.22*" | sed 's#^\./##' | sort > $(CURDIR)/$(BR_SRC_DIR)/.overlay_manifest.new
+	@cd $(BR_OVERLAY_DIR) && find . \( -type d \( -name "*-overlay" -o -name "linux-6.6.22" \) -prune \) -o -type f -print | sed 's#^\./##' | LC_ALL=C sort > $(CURDIR)/$(BR_SRC_DIR)/.overlay_manifest.new
 	@if [ -f $(BR_SRC_DIR)/.overlay_manifest ]; then \
-		comm -23 $(BR_SRC_DIR)/.overlay_manifest $(BR_SRC_DIR)/.overlay_manifest.new | while read -r f; do \
+		LC_ALL=C comm -23 $(BR_SRC_DIR)/.overlay_manifest $(BR_SRC_DIR)/.overlay_manifest.new | while read -r f; do \
 			[ -e "$(BR_SRC_DIR)/$$f" ] || continue; \
 			echo "sync: remove stale overlay file $$f"; \
 			rm -f "$(BR_SRC_DIR)/$$f"; \

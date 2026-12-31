@@ -10,7 +10,7 @@ VVCAM_SITE = $(realpath $(TOPDIR))"/package/vvcam"
 VVCAM_SITE_METHOD = local
 VVCAM_INSTALL_STAGING = YES
 VVCAM_INSTALL_TARGET = YES
-VVCAM_DEPENDENCIES = mxml libmicrohttpd display umtprd android-tools isp-media-server
+VVCAM_DEPENDENCIES = mxml libmicrohttpd display umtprd android-tools isp-media-server vo_init
 ifeq ($(BR2_PACKAGE_LIBCAMERA),y)
 VVCAM_DEPENDENCIES += libcamera
 endif
@@ -56,6 +56,7 @@ define VVCAM_BUILD_DEB
 	$(call COPYFILE ,$(TARGET_DIR)/usr/lib/libv4l2-drm++.so,$(@D)/packaging/deb/usr/lib/riscv64-linux-gnu/)
 	$(call COPYFILE ,$(TARGET_DIR)/usr/lib/libdisplay.so,$(@D)/packaging/deb/usr/lib/riscv64-linux-gnu/)
 	$(call COPYFILE ,$(TARGET_DIR)/usr/bin/isp_media_server,$(@D)/packaging/deb/usr/bin/)
+	$(call COPYFILE ,$(TARGET_DIR)/usr/bin/vo_init,$(@D)/packaging/deb/usr/bin/)
 	$(call COPYFILE ,$(TARGET_DIR)/usr/bin/v4l2-drm,$(@D)/packaging/deb/usr/bin/)
 	$(call COPYFILE ,$(TARGET_DIR)/usr/bin/v4l2-drm-three-camera,$(@D)/packaging/deb/usr/bin/)
 	$(call COPYFILE ,$(TARGET_DIR)/usr/bin/v4l2-drm-scene,$(@D)/packaging/deb/usr/bin/)

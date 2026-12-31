@@ -19,6 +19,8 @@ endef
 
 define HELLOWORLD_CMAKE_BUILD_DEB
 	$(call COPYFILE ,$(TARGET_DIR)/root/app/helloworld,$(@D)/deb/root/app/)
+	rm -rf $(@D)/deb/root/app/helloworld/devmem
+	$(call COPYFILE ,$(TARGET_DIR)/root/app/helloworld/devmem/devmem,$(@D)/deb/usr/bin/)
 	dpkg -b  $(@D)/deb  $(BINARIES_DIR)/deb/$(call LOWERCASE, k230-$(PKG)).deb
 endef
 
