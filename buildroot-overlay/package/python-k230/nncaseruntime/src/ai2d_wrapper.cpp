@@ -1,4 +1,6 @@
 #include "ai2d_wrapper.h"
+#include <stdexcept>
+#include <utility>
 
 using namespace nncaseruntime_AI2D_api;
 
@@ -47,13 +49,19 @@ result<void> AI2D::build(dims_t input_shape, dims_t output_shape)
     if(input_shape[3]<=32 && pad_param_.paddings[3].before>0)
         throw std::runtime_error("[ERROR] ai2d pad: input width is <=32, the left pad should not be set. You can set the right pad first, then set the left pad.");
 
-    ai2d_builder_ = new ai2d_builder(input_shape, output_shape, ai2d_dtype_, crop_param_, shift_param_, pad_param_, resize_param_, affine_param_);
-    ai2d_builder_->build_schedule().expect("error occurred in ai2d building");
+    auto next = std::make_unique<ai2d_builder>(
+        input_shape, output_shape, ai2d_dtype_, crop_param_, shift_param_,
+        pad_param_, resize_param_, affine_param_);
+    auto status = next->build_schedule();
+    if (status.is_err())
+        return status;
+    ai2d_builder_ = std::move(next);
     return ok();
 }
 
 result<void> AI2D::run(runtime_tensor &input_tensor, runtime_tensor &output_tensor)
 {
-    ai2d_builder_->invoke(input_tensor, output_tensor).expect("error occurred in ai2d running");
-    return ok();
+    if (!ai2d_builder_)
+        throw std::runtime_error("AI2D.build() must succeed before run()");
+    return ai2d_builder_->invoke(input_tensor, output_tensor);
 }

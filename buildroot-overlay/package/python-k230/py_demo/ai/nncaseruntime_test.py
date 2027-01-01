@@ -66,7 +66,7 @@ def _ai2d_check(out_np, expect_shape, expect_val):
 
 
 def test_ai2d_resize():
-    """AI2D 硬件 resize: NCHW uint8 (1,3,240,320) -> (1,3,120,160)"""
+    """AI2D 硬件 resize: NCHW uint8 (1,3,240,320) -> 120x160, 60x80, 120x160"""
     src = np.full((1, 3, 240, 320), 128, dtype=np.uint8)
 
     ai2d = nn.AI2D()
@@ -80,14 +80,14 @@ def test_ai2d_resize():
         nn.AI2D_INTERP_METHOD.tf_bilinear,
         nn.AI2D_INTERP_MODE.half_pixel
     )
-    ai2d.build([1, 3, 240, 320], [1, 3, 120, 160])
-
     in_tensor = nn.RuntimeTensor.from_numpy(src)
-    out_tensor = nn.RuntimeTensor.from_numpy(
-        np.zeros((1, 3, 120, 160), dtype=np.uint8)
-    )
-    ai2d.run(in_tensor, out_tensor)
-    _ai2d_check(out_tensor.to_numpy(), [1, 3, 120, 160], 128)
+    # Rebuild on the same instance, then switch back to the original size.
+    for height, width in ((120, 160), (60, 80), (120, 160)):
+        shape = [1, 3, height, width]
+        ai2d.build(list(src.shape), shape)
+        out_tensor = nn.RuntimeTensor.from_numpy(np.zeros(shape, dtype=np.uint8))
+        ai2d.run(in_tensor, out_tensor)
+        _ai2d_check(out_tensor.to_numpy(), shape, 128)
 
 
 def test_ai2d_crop_resize():
@@ -210,7 +210,7 @@ def test_kmodel(kmodel_path):
 
 TESTS = [
     ("RuntimeTensor 往返 (uint8/float32)", test_runtime_tensor),
-    ("AI2D resize (240x320 -> 120x160)", test_ai2d_resize),
+    ("AI2D resize (240x320 -> 120x160 / 60x80)", test_ai2d_resize),
     ("AI2D crop + resize", test_ai2d_crop_resize),
     ("AI2D pad (constant)", test_ai2d_pad),
     ("AI2D resize + uint8->float32 转换", test_ai2d_dtype_convert),
