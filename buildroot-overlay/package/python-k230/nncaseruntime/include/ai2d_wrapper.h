@@ -3,6 +3,7 @@
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <nncase/functional/ai2d/ai2d_builder.h>
 // #include <nncase/runtime/interpreter.h>
 #include <nncase/runtime/runtime_op_utility.h>
@@ -30,7 +31,7 @@ public:
     void set_affine_param(bool affine_flag, ai2d_interp_method interp_method, uint32_t cord_round, uint32_t bound_ind, int32_t bound_val, uint32_t bound_smooth, std::vector<float> M);
 
 private:
-    ai2d_builder* ai2d_builder_;
+    std::unique_ptr<ai2d_builder> ai2d_builder_;
     ai2d_datatype_t ai2d_dtype_;
     ai2d_crop_param_t crop_param_;
     ai2d_shift_param_t shift_param_;
